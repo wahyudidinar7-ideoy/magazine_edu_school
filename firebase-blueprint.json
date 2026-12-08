@@ -1,0 +1,411 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile and active school/role metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "super_admin",
+            "admin_sekolah",
+            "pemimpin_redaksi",
+            "editor",
+            "penulis",
+            "fotografer",
+            "kontributor_guru",
+            "kontributor_peserta_didik",
+            "pembaca"
+          ]
+        },
+        "activeSchoolId": { "type": "string", "maxLength": 128 },
+        "preferredLanguage": { "type": "string", "enum": ["id", "jw", "su", "ban", "min"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "School": {
+      "title": "School",
+      "description": "School profile, branding, address, leadership, and publishing preferences.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "jenjang": {
+          "type": "string",
+          "enum": ["PAUD/TK", "SD/MI", "SMP/MTs", "SMA/SMK/MA", "Lembaga Pendidikan Lainnya"]
+        },
+        "npsn": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "website": { "type": "string", "maxLength": 240 },
+        "socialMedia": { "type": "string", "maxLength": 240 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 2000 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "language": { "type": "string", "enum": ["id", "jw", "su", "ban", "min"] },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "jenjang", "createdAt", "updatedAt"]
+    },
+    "Magazine": {
+      "title": "Magazine",
+      "description": "School magazine publication series.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "logoUrl": { "type": "string", "maxLength": 2000 },
+        "defaultTemplateId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "title", "createdAt", "updatedAt"]
+    },
+    "Edition": {
+      "title": "Edition",
+      "description": "Specific magazine edition with page config, theme, editorial metadata, and workflow status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "magazineId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "magazineName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "schoolName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "schoolAddress": { "type": "string", "maxLength": 300 },
+        "schoolLogoUrl": { "type": "string", "maxLength": 2000 },
+        "jenjang": { "type": "string", "maxLength": 60 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "editionNumber": { "type": "string", "maxLength": 40 },
+        "publishMonthYear": { "type": "string", "maxLength": 60 },
+        "mainTheme": { "type": "string", "maxLength": 180 },
+        "themeCategory": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "publisherInCharge": { "type": "string", "maxLength": 120 },
+        "editorialTeamSummary": { "type": "string", "maxLength": 500 },
+        "pageCount": { "type": "integer" },
+        "paperSize": { "type": "string", "enum": ["A4", "A5", "B5", "Custom"] },
+        "customWidthMm": { "type": "number" },
+        "customHeightMm": { "type": "number" },
+        "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+        "colorMode": { "type": "string", "enum": ["color", "bw"] },
+        "marginMm": { "type": "number" },
+        "bleedMm": { "type": "number" },
+        "safeAreaMm": { "type": "number" },
+        "autoPageNumber": { "type": "boolean" },
+        "showHeaderFooter": { "type": "boolean" },
+        "includeFrontBackCover": { "type": "boolean" },
+        "templateStyle": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "maxLength": 20 },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "review", "revision", "approved", "ready", "published"]
+        },
+        "coverImageUrl": { "type": "string", "maxLength": 2000 },
+        "shareSlug": { "type": "string", "maxLength": 128 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "magazineId", "schoolId", "ownerId", "magazineName", "pageCount", "status", "createdAt", "updatedAt"]
+    },
+    "Section": {
+      "title": "Section",
+      "description": "Ordered magazine rubrik/section inside an edition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "editionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rubrikType": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "orderIndex": { "type": "integer" },
+        "startPage": { "type": "integer" },
+        "pageSpan": { "type": "integer" },
+        "accentColor": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "editionId", "schoolId", "ownerId", "title", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "Page": {
+      "title": "Page",
+      "description": "Visual page layout and editable elements belonging to a magazine edition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "editionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sectionId": { "type": "string", "maxLength": 128 },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pageNumber": { "type": "integer" },
+        "rubrikTitle": { "type": "string", "maxLength": 120 },
+        "layoutType": { "type": "string", "maxLength": 60 },
+        "backgroundColor": { "type": "string", "maxLength": 40 },
+        "accentColor": { "type": "string", "maxLength": 40 },
+        "fontHeading": { "type": "string", "maxLength": 80 },
+        "fontBody": { "type": "string", "maxLength": 80 },
+        "columnsCount": { "type": "integer" },
+        "showPageNumber": { "type": "boolean" },
+        "headerText": { "type": "string", "maxLength": 140 },
+        "footerText": { "type": "string", "maxLength": 140 },
+        "blocks": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "editionId", "schoolId", "ownerId", "pageNumber", "layoutType", "blocks", "createdAt", "updatedAt"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Editorial article, news item, principal greeting, or teacher writing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "editionId": { "type": "string", "maxLength": 128 },
+        "sectionId": { "type": "string", "maxLength": 128 },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "rubrik": { "type": "string", "maxLength": 100 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "maxLength": 80 },
+        "style": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "content": { "type": "string", "maxLength": 25000 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "imageCaption": { "type": "string", "maxLength": 300 },
+        "factCheckPending": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "review", "revision", "approved", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "title", "content", "status", "createdAt", "updatedAt"]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Student and teacher creative submissions (cerpen, puisi, karya guru, suara warga sekolah).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorType": { "type": "string", "enum": ["peserta_didik", "guru", "orang_tua", "alumni"] },
+        "contributorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "classOrSubject": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "mediaUrl": { "type": "string", "maxLength": 180000 },
+        "editionId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["submitted", "curated", "published", "revision"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "contributorType", "contributorName", "title", "status", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Photos, school logos, and illustrations managed in MediaLibrary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "mediaType": { "type": "string", "enum": ["photo", "logo", "illustration"] },
+        "url": { "type": "string", "maxLength": 180000 },
+        "caption": { "type": "string", "maxLength": 300 },
+        "photographer": { "type": "string", "maxLength": 120 },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "qualityScore": { "type": "string", "enum": ["high", "medium", "low"] },
+        "isAiGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "title", "mediaType", "url", "createdAt", "updatedAt"]
+    },
+    "Template": {
+      "title": "Template",
+      "description": "Magazine design templates with color palette, fonts, and layout presets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "styleKey": { "type": "string", "maxLength": 60 },
+        "primaryColor": { "type": "string", "maxLength": 30 },
+        "accentColor": { "type": "string", "maxLength": 30 },
+        "paperColor": { "type": "string", "maxLength": 30 },
+        "fontHeading": { "type": "string", "maxLength": 80 },
+        "fontBody": { "type": "string", "maxLength": 80 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "styleKey", "primaryColor", "accentColor", "createdAt", "updatedAt"]
+    },
+    "EditorialTeamMember": {
+      "title": "EditorialTeamMember",
+      "description": "School editorial team member assignment and role.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUid": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "super_admin",
+            "admin_sekolah",
+            "pemimpin_redaksi",
+            "editor",
+            "penulis",
+            "fotografer",
+            "kontributor_guru",
+            "kontributor_peserta_didik",
+            "pembaca"
+          ]
+        },
+        "division": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["active", "invited", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "memberName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Approval": {
+      "title": "Approval",
+      "description": "Workflow review and sign-off records for magazine editions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "editionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromStatus": { "type": "string", "maxLength": 40 },
+        "toStatus": { "type": "string", "maxLength": 40 },
+        "reviewerName": { "type": "string", "maxLength": 120 },
+        "reviewerRole": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "editionId", "schoolId", "ownerId", "toStatus", "reviewerName", "createdAt"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "School workspace publishing and localization settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultPaperSize": { "type": "string", "enum": ["A4", "A5", "B5", "Custom"] },
+        "defaultLanguage": { "type": "string", "enum": ["id", "jw", "su", "ban", "min"] },
+        "autoSaveEnabled": { "type": "boolean" },
+        "watermarkDraft": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Editorial and publishing activity audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetTitle": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "ownerId", "actorName", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing email and role metadata (owner/admin only)."
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/School" },
+      "description": "School identity and configuration."
+    },
+    "/magazines/{magazineId}": {
+      "schema": { "$ref": "#/entities/Magazine" },
+      "description": "School magazine series."
+    },
+    "/editions/{editionId}": {
+      "schema": { "$ref": "#/entities/Edition" },
+      "description": "Magazine editions and publishing metadata."
+    },
+    "/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/Section" },
+      "description": "Magazine rubrik sections per edition."
+    },
+    "/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/Page" },
+      "description": "Visual magazine pages with editable layout blocks."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Editorial articles, news, and teacher writings."
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Student and teacher creative submissions."
+    },
+    "/mediaLibrary/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "School photography, logos, and illustrations."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/Template" },
+      "description": "Design templates for school magazines."
+    },
+    "/editorialTeams/{memberId}": {
+      "schema": { "$ref": "#/entities/EditorialTeamMember" },
+      "description": "Editorial team roster and roles."
+    },
+    "/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/Approval" },
+      "description": "Edition workflow approval trail."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Setting" },
+      "description": "School publishing settings."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Editorial activity log."
+    }
+  }
+}

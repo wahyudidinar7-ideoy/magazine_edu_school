@@ -1,0 +1,832 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLongId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'wahyudidinar7@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin'
+        )
+      );
+    }
+
+    function isTeamMember(schoolId) {
+      return isSignedIn() &&
+        isValidId(schoolId) &&
+        exists(/databases/$(database)/documents/editorialTeams/$(schoolId + '_' + request.auth.uid));
+    }
+
+    function isValidRole(role) {
+      return role in [
+        'super_admin',
+        'admin_sekolah',
+        'pemimpin_redaksi',
+        'editor',
+        'penulis',
+        'fotografer',
+        'kontributor_guru',
+        'kontributor_peserta_didik',
+        'pembaca'
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'activeSchoolId', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && isValidRole(data.role)
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('activeSchoolId' in data) || (data.activeSchoolId is string && data.activeSchoolId.size() <= 128))
+        && (!('preferredLanguage' in data) || data.preferredLanguage in ['id', 'jw', 'su', 'ban', 'min'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'jenjang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'jenjang', 'npsn', 'address', 'phone',
+          'email', 'website', 'socialMedia', 'principalName', 'logoUrl',
+          'tagline', 'language', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.jenjang in ['PAUD/TK', 'SD/MI', 'SMP/MTs', 'SMA/SMK/MA', 'Lembaga Pendidikan Lainnya']
+        && (!('npsn' in data) || (data.npsn is string && data.npsn.size() <= 32))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('website' in data) || (data.website is string && data.website.size() <= 240))
+        && (!('socialMedia' in data) || (data.socialMedia is string && data.socialMedia.size() <= 240))
+        && (!('principalName' in data) || (data.principalName is string && data.principalName.size() <= 120))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 2000))
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
+        && (!('language' in data) || data.language in ['id', 'jw', 'su', 'ban', 'min'])
+        && (!('isPublic' in data) || data.isPublic is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMagazine(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'title', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'schoolId', 'ownerId', 'title', 'tagline', 'logoUrl', 'defaultTemplateId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 2000))
+        && (!('defaultTemplateId' in data) || (data.defaultTemplateId is string && data.defaultTemplateId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEdition(data) {
+      return data.keys().hasAll(['id', 'magazineId', 'schoolId', 'ownerId', 'magazineName', 'pageCount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'magazineId', 'schoolId', 'ownerId', 'magazineName', 'schoolName',
+          'schoolAddress', 'schoolLogoUrl', 'jenjang', 'academicYear', 'editionNumber',
+          'publishMonthYear', 'mainTheme', 'themeCategory', 'tagline', 'principalName',
+          'publisherInCharge', 'editorialTeamSummary', 'pageCount', 'paperSize',
+          'customWidthMm', 'customHeightMm', 'orientation', 'colorMode', 'marginMm',
+          'bleedMm', 'safeAreaMm', 'autoPageNumber', 'showHeaderFooter',
+          'includeFrontBackCover', 'templateStyle', 'language', 'status',
+          'coverImageUrl', 'shareSlug', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.magazineId)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.magazineName is string && data.magazineName.size() >= 2 && data.magazineName.size() <= 140
+        && data.pageCount is int && data.pageCount >= 4 && data.pageCount <= 120
+        && data.status in ['draft', 'review', 'revision', 'approved', 'ready', 'published']
+        && (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 160))
+        && (!('schoolAddress' in data) || (data.schoolAddress is string && data.schoolAddress.size() <= 300))
+        && (!('schoolLogoUrl' in data) || (data.schoolLogoUrl is string && data.schoolLogoUrl.size() <= 2000))
+        && (!('jenjang' in data) || (data.jenjang is string && data.jenjang.size() <= 60))
+        && (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 30))
+        && (!('editionNumber' in data) || (data.editionNumber is string && data.editionNumber.size() <= 40))
+        && (!('publishMonthYear' in data) || (data.publishMonthYear is string && data.publishMonthYear.size() <= 60))
+        && (!('mainTheme' in data) || (data.mainTheme is string && data.mainTheme.size() <= 180))
+        && (!('themeCategory' in data) || (data.themeCategory is string && data.themeCategory.size() <= 120))
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
+        && (!('principalName' in data) || (data.principalName is string && data.principalName.size() <= 120))
+        && (!('publisherInCharge' in data) || (data.publisherInCharge is string && data.publisherInCharge.size() <= 120))
+        && (!('editorialTeamSummary' in data) || (data.editorialTeamSummary is string && data.editorialTeamSummary.size() <= 500))
+        && (!('paperSize' in data) || data.paperSize in ['A4', 'A5', 'B5', 'Custom'])
+        && (!('customWidthMm' in data) || (data.customWidthMm is number && data.customWidthMm >= 100 && data.customWidthMm <= 500))
+        && (!('customHeightMm' in data) || (data.customHeightMm is number && data.customHeightMm >= 100 && data.customHeightMm <= 600))
+        && (!('orientation' in data) || data.orientation in ['portrait', 'landscape'])
+        && (!('colorMode' in data) || data.colorMode in ['color', 'bw'])
+        && (!('marginMm' in data) || (data.marginMm is number && data.marginMm >= 0 && data.marginMm <= 50))
+        && (!('bleedMm' in data) || (data.bleedMm is number && data.bleedMm >= 0 && data.bleedMm <= 15))
+        && (!('safeAreaMm' in data) || (data.safeAreaMm is number && data.safeAreaMm >= 0 && data.safeAreaMm <= 30))
+        && (!('autoPageNumber' in data) || data.autoPageNumber is bool)
+        && (!('showHeaderFooter' in data) || data.showHeaderFooter is bool)
+        && (!('includeFrontBackCover' in data) || data.includeFrontBackCover is bool)
+        && (!('templateStyle' in data) || (data.templateStyle is string && data.templateStyle.size() <= 80))
+        && (!('language' in data) || (data.language is string && data.language.size() <= 20))
+        && (!('coverImageUrl' in data) || (data.coverImageUrl is string && data.coverImageUrl.size() <= 2000))
+        && (!('shareSlug' in data) || (data.shareSlug is string && data.shareSlug.size() <= 128))
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSection(data) {
+      return data.keys().hasAll(['id', 'editionId', 'schoolId', 'ownerId', 'title', 'orderIndex', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'editionId', 'schoolId', 'ownerId', 'title', 'rubrikType', 'description', 'orderIndex', 'startPage', 'pageSpan', 'accentColor', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.editionId)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200
+        && (!('rubrikType' in data) || (data.rubrikType is string && data.rubrikType.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('startPage' in data) || (data.startPage is int && data.startPage >= 1 && data.startPage <= 200))
+        && (!('pageSpan' in data) || (data.pageSpan is int && data.pageSpan >= 1 && data.pageSpan <= 100))
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 30))
+        && (!('status' in data) || data.status in ['draft', 'published'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPage(data) {
+      return data.keys().hasAll(['id', 'editionId', 'schoolId', 'ownerId', 'pageNumber', 'layoutType', 'blocks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'editionId', 'sectionId', 'schoolId', 'ownerId', 'pageNumber',
+          'rubrikTitle', 'layoutType', 'backgroundColor', 'accentColor',
+          'fontHeading', 'fontBody', 'columnsCount', 'showPageNumber',
+          'headerText', 'footerText', 'blocks', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.editionId)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 200
+        && data.layoutType is string && data.layoutType.size() >= 1 && data.layoutType.size() <= 60
+        && data.blocks is list && data.blocks.size() <= 40
+        && (data.blocks.size() == 0 || data.blocks[0] is map)
+        && (!('sectionId' in data) || (data.sectionId is string && data.sectionId.size() <= 128))
+        && (!('rubrikTitle' in data) || (data.rubrikTitle is string && data.rubrikTitle.size() <= 120))
+        && (!('backgroundColor' in data) || (data.backgroundColor is string && data.backgroundColor.size() <= 40))
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 40))
+        && (!('fontHeading' in data) || (data.fontHeading is string && data.fontHeading.size() <= 80))
+        && (!('fontBody' in data) || (data.fontBody is string && data.fontBody.size() <= 80))
+        && (!('columnsCount' in data) || (data.columnsCount is int && data.columnsCount >= 1 && data.columnsCount <= 4))
+        && (!('showPageNumber' in data) || data.showPageNumber is bool)
+        && (!('headerText' in data) || (data.headerText is string && data.headerText.size() <= 140))
+        && (!('footerText' in data) || (data.footerText is string && data.footerText.size() <= 140))
+        && (!('status' in data) || data.status in ['draft', 'published'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'title', 'content', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'editionId', 'sectionId', 'schoolId', 'ownerId', 'title', 'subtitle',
+          'rubrik', 'authorName', 'authorRole', 'style', 'summary', 'content',
+          'imageUrl', 'imageCaption', 'factCheckPending', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.content is string && data.content.size() <= 25000
+        && data.status in ['draft', 'review', 'revision', 'approved', 'published']
+        && (!('editionId' in data) || (data.editionId is string && data.editionId.size() <= 128))
+        && (!('sectionId' in data) || (data.sectionId is string && data.sectionId.size() <= 128))
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300))
+        && (!('rubrik' in data) || (data.rubrik is string && data.rubrik.size() <= 100))
+        && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120))
+        && (!('authorRole' in data) || (data.authorRole is string && data.authorRole.size() <= 80))
+        && (!('style' in data) || (data.style is string && data.style.size() <= 60))
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 600))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000))
+        && (!('imageCaption' in data) || (data.imageCaption is string && data.imageCaption.size() <= 300))
+        && (!('factCheckPending' in data) || data.factCheckPending is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContribution(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'contributorType', 'contributorName', 'title', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'contributorType', 'contributorName',
+          'classOrSubject', 'category', 'title', 'content', 'mediaUrl',
+          'editionId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.contributorType in ['peserta_didik', 'guru', 'orang_tua', 'alumni']
+        && data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status in ['submitted', 'curated', 'published', 'revision']
+        && (!('classOrSubject' in data) || (data.classOrSubject is string && data.classOrSubject.size() <= 80))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && (!('content' in data) || (data.content is string && data.content.size() <= 20000))
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 180000))
+        && (!('editionId' in data) || (data.editionId is string && data.editionId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'title', 'mediaType', 'url', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'title', 'category', 'mediaType', 'url',
+          'caption', 'photographer', 'width', 'height', 'qualityScore',
+          'isAiGenerated', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.mediaType in ['photo', 'logo', 'illustration']
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 180000
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 300))
+        && (!('photographer' in data) || (data.photographer is string && data.photographer.size() <= 120))
+        && (!('width' in data) || (data.width is int && data.width >= 1 && data.width <= 12000))
+        && (!('height' in data) || (data.height is int && data.height >= 1 && data.height <= 12000))
+        && (!('qualityScore' in data) || data.qualityScore in ['high', 'medium', 'low'])
+        && (!('isAiGenerated' in data) || data.isAiGenerated is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'styleKey', 'primaryColor', 'accentColor', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'name', 'description', 'styleKey',
+          'primaryColor', 'accentColor', 'paperColor', 'fontHeading',
+          'fontBody', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.styleKey is string && data.styleKey.size() >= 2 && data.styleKey.size() <= 60
+        && data.primaryColor is string && data.primaryColor.size() <= 30
+        && data.accentColor is string && data.accentColor.size() <= 30
+        && (!('schoolId' in data) || (data.schoolId is string && data.schoolId.size() <= 128))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('paperColor' in data) || (data.paperColor is string && data.paperColor.size() <= 30))
+        && (!('fontHeading' in data) || (data.fontHeading is string && data.fontHeading.size() <= 80))
+        && (!('fontBody' in data) || (data.fontBody is string && data.fontBody.size() <= 80))
+        && (!('isPublic' in data) || data.isPublic is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEditorialTeam(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'memberName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'memberUid', 'memberName', 'role',
+          'division', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidLongId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120
+        && isValidRole(data.role)
+        && data.status in ['active', 'invited', 'inactive']
+        && (!('memberUid' in data) || (data.memberUid is string && data.memberUid.size() <= 128))
+        && (!('division' in data) || (data.division is string && data.division.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApproval(data) {
+      return data.keys().hasAll(['id', 'editionId', 'schoolId', 'ownerId', 'toStatus', 'reviewerName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'editionId', 'schoolId', 'ownerId', 'fromStatus', 'toStatus', 'reviewerName', 'reviewerRole', 'notes', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.editionId)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.toStatus is string && data.toStatus.size() <= 40
+        && data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 120
+        && (!('fromStatus' in data) || (data.fromStatus is string && data.fromStatus.size() <= 40))
+        && (!('reviewerRole' in data) || (data.reviewerRole is string && data.reviewerRole.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'schoolId', 'ownerId', 'defaultPaperSize', 'defaultLanguage', 'autoSaveEnabled', 'watermarkDraft', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && (!('defaultPaperSize' in data) || data.defaultPaperSize in ['A4', 'A5', 'B5', 'Custom'])
+        && (!('defaultLanguage' in data) || data.defaultLanguage in ['id', 'jw', 'su', 'ban', 'min'])
+        && (!('autoSaveEnabled' in data) || data.autoSaveEnabled is bool)
+        && (!('watermarkDraft' in data) || data.watermarkDraft is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'actorName', 'action', 'createdAt'])
+        && data.keys().hasOnly(['id', 'schoolId', 'ownerId', 'actorName', 'action', 'targetType', 'targetTitle', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.ownerId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && (!('targetType' in data) || (data.targetType is string && data.targetType.size() <= 60))
+        && (!('targetTitle' in data) || (data.targetTitle is string && data.targetTitle.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.token.email == 'wahyudidinar7@gmail.com' && incoming().role == 'super_admin') ||
+          incoming().role == 'penulis'
+        );
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeSchoolId', 'preferredLanguage', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && (
+        existing().isPublic == true ||
+        isOwner(existing().ownerId) ||
+        isTeamMember(schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().isPublic == true ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().id == schoolId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(schoolId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /magazines/{magazineId} {
+      allow get: if isValidId(magazineId) && (
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        isTeamMember(existing().schoolId)
+      )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(magazineId)
+        && isValidMagazine(incoming())
+        && incoming().id == magazineId
+        && incoming().ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(magazineId)
+        && isValidMagazine(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(magazineId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /editions/{editionId} {
+      allow get: if isValidId(editionId) && (
+        existing().status == 'published' ||
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().status == 'published' ||
+        (isSignedIn() && (
+          existing().ownerId == request.auth.uid ||
+          isTeamMember(existing().schoolId)
+        )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(editionId)
+        && isValidEdition(incoming())
+        && incoming().id == editionId
+        && incoming().ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(editionId)
+        && isValidEdition(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            (isOwner(existing().ownerId) || isTeamMember(existing().schoolId)) && (
+              // Action: Update edition settings / metadata (locked when published unless reopened)
+              (existing().status != 'published' && incoming().diff(existing()).affectedKeys().hasOnly([
+                'magazineName', 'schoolName', 'schoolAddress', 'schoolLogoUrl',
+                'jenjang', 'academicYear', 'editionNumber', 'publishMonthYear',
+                'mainTheme', 'themeCategory', 'tagline', 'principalName',
+                'publisherInCharge', 'editorialTeamSummary', 'pageCount',
+                'paperSize', 'customWidthMm', 'customHeightMm', 'orientation',
+                'colorMode', 'marginMm', 'bleedMm', 'safeAreaMm', 'autoPageNumber',
+                'showHeaderFooter', 'includeFrontBackCover', 'templateStyle',
+                'language', 'coverImageUrl', 'shareSlug', 'updatedAt'
+              ])) ||
+              // Action: Workflow transition (Draft -> Review -> Revision -> Approved -> Ready -> Published)
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerified()
+        && isValidId(editionId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /sections/{sectionId} {
+      allow get: if isValidId(sectionId) && (
+        existing().status == 'published' ||
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().status == 'published' ||
+        (isSignedIn() && (
+          existing().ownerId == request.auth.uid ||
+          isTeamMember(existing().schoolId)
+        )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(sectionId)
+        && isValidSection(incoming())
+        && incoming().id == sectionId
+        && incoming().ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/editions/$(incoming().editionId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(sectionId)
+        && isValidSection(incoming())
+        && incoming().id == existing().id
+        && incoming().editionId == existing().editionId
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isTeamMember(existing().schoolId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(sectionId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /pages/{pageId} {
+      allow get: if isValidId(pageId) && (
+        existing().status == 'published' ||
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().status == 'published' ||
+        (isSignedIn() && (
+          existing().ownerId == request.auth.uid ||
+          isTeamMember(existing().schoolId)
+        )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(pageId)
+        && isValidPage(incoming())
+        && incoming().id == pageId
+        && incoming().ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/editions/$(incoming().editionId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(pageId)
+        && isValidPage(incoming())
+        && incoming().id == existing().id
+        && incoming().editionId == existing().editionId
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isTeamMember(existing().schoolId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(pageId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (
+        existing().status == 'published' ||
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().status == 'published' ||
+        (isSignedIn() && (
+          existing().ownerId == request.auth.uid ||
+          isTeamMember(existing().schoolId)
+        )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(articleId)
+        && isValidArticle(incoming())
+        && incoming().id == articleId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(articleId)
+        && isValidArticle(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isTeamMember(existing().schoolId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(articleId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /contributions/{contributionId} {
+      allow get: if isValidId(contributionId) && (
+        existing().status == 'published' ||
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().status == 'published' ||
+        (isSignedIn() && (
+          existing().ownerId == request.auth.uid ||
+          isTeamMember(existing().schoolId)
+        )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(contributionId)
+        && isValidContribution(incoming())
+        && incoming().id == contributionId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(contributionId)
+        && isValidContribution(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isTeamMember(existing().schoolId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(contributionId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /mediaLibrary/{mediaId} {
+      allow get: if isValidId(mediaId) && (
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        isTeamMember(existing().schoolId)
+      )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(mediaId)
+        && isValidMedia(incoming())
+        && incoming().id == mediaId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(mediaId)
+        && isValidMedia(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isTeamMember(existing().schoolId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(mediaId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && (
+        existing().isPublic == true ||
+        isOwner(existing().ownerId) ||
+        isSuperAdmin()
+      );
+      allow list: if existing().isPublic == true ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(templateId)
+        && isValidTemplate(incoming())
+        && incoming().id == templateId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(templateId)
+        && isValidTemplate(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidId(templateId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /editorialTeams/{memberId} {
+      allow get: if isValidLongId(memberId) && (
+        isOwner(existing().ownerId) ||
+        (isSignedIn() && existing().memberUid == request.auth.uid) ||
+        isSuperAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        existing().memberUid == request.auth.uid
+      )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidLongId(memberId)
+        && isValidEditorialTeam(incoming())
+        && incoming().id == memberId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidLongId(memberId)
+        && isValidEditorialTeam(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+      allow delete: if isVerified()
+        && isValidLongId(memberId)
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+    }
+
+    match /approvals/{approvalId} {
+      allow get: if isValidId(approvalId) && (
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        isTeamMember(existing().schoolId)
+      )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(approvalId)
+        && isValidApproval(incoming())
+        && incoming().id == approvalId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(approvalId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        isTeamMember(existing().schoolId)
+      )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(settingId)
+        && isValidSetting(incoming())
+        && incoming().id == settingId
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(settingId)
+        && isValidSetting(incoming())
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isSuperAdmin());
+      allow delete: if isSuperAdmin() && isValidId(settingId);
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isOwner(existing().ownerId) ||
+        isTeamMember(existing().schoolId) ||
+        isSuperAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        isTeamMember(existing().schoolId)
+      )) || isSuperAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().id == logId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(logId);
+    }
+  }
+}
