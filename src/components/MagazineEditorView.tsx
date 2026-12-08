@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -6,15 +6,18 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  Eye,
   FileCheck2,
+  Grid,
+  Layers,
   ListOrdered,
+  Magnet,
   Plus,
   Printer,
+  Redo2,
   Save,
-  Share2,
   Sparkles,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import {
   createBlocksForLayout,
@@ -23,7 +26,9 @@ import {
   LAYOUT_OPTIONS,
 } from "../data/presets";
 import {
+  Article,
   BlockType,
+  Contribution,
   Edition,
   EditionStatus,
   MagazinePage,
@@ -40,27 +45,31 @@ import { PageCanvas } from "./PageCanvas";
 interface MagazineEditorViewProps {
   editions: Edition[];
   activeEditionId: string | null;
+  initialPageId?: string | null;
   onSelectEdition: (editionId: string) => void;
   pages: MagazinePage[];
   sections: Section[];
   media: MediaItem[];
+  articles?: Article[];
+  contributions?: Contribution[];
   onSavePage: (page: MagazinePage, isNew?: boolean) => Promise<void>;
   onDeletePage: (pageId: string) => Promise<void>;
   onTransitionStatus: (edition: Edition, toStatus: EditionStatus, notes: string) => Promise<void>;
-  onShareLink: (edition: Edition) => void;
 }
 
 export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
   editions,
   activeEditionId,
+  initialPageId = null,
   onSelectEdition,
   pages,
   sections,
   media,
+  articles = [],
+  contributions = [],
   onSavePage,
   onDeletePage,
   onTransitionStatus,
-  onShareLink,
 }) => {
   const activeEdition = useMemo(
     () => editions.find((e) => e.id === activeEditionId) || editions[0] || null,
@@ -83,7 +92,14 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
     [sections, activeEdition]
   );
 
-  const [selectedPageId, setSelectedPageId] = useState<string | null>(null);
+  const [selectedPageId, setSelectedPageId] = useState<string | null>(initialPageId);
+  useEffect(() => {
+    if (initialPageId) {
+      setSelectedPageId(initialPageId);
+      setSelectedBlockId(null);
+    }
+  }, [initialPageId]);
+
   const currentPage =
     editionPages.find((p) => p.id === selectedPageId) || editionPages[0] || null;
 
@@ -92,6 +108,8 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
   const [viewMode, setViewMode] = useState<"single" | "spread">("single");
   const [zoom, setZoom] = useState<number>(0.78);
   const [showGuides, setShowGuides] = useState<boolean>(true);
+  const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [snapToGrid, setSnapToGrid] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [qaIssues, setQaIssues] = useState<QualityIssue[] | null>(null);
@@ -99,6 +117,8 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [workflowNotes, setWorkflowNotes] = useState("");
   const [showWorkflowModal, setShowWorkflowModal] = useState(false);
+  const [undoStack, setUndoStack] = useState<Record<string, PageBlock[][]>>({});
+  const [redoStack, setRedoStack] = useState<Record<string, PageBlock[][]>>({});
 
   const exportRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -131,12 +151,50 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
     }
   };
 
+  const commitBlocksWithHistory = (nextBlocks: PageBlock[], pushHistory = true) => {
+    if (!currentPage) return;
+    if (pushHistory) {
+      setUndoStack((prev) => ({
+        ...prev,
+        [currentPage.id]: [...(prev[currentPage.id] || []).slice(-19), currentPage.blocks],
+      }));
+      setRedoStack((prev) => ({ ...prev, [currentPage.id]: [] }));
+    }
+    void onSavePage({ ...currentPage, blocks: nextBlocks }, false);
+  };
+
+  const handleUndo = () => {
+    if (!currentPage) return;
+    const stack = undoStack[currentPage.id] || [];
+    if (stack.length === 0) return;
+    const prevBlocks = stack[stack.length - 1];
+    setUndoStack((prev) => ({ ...prev, [currentPage.id]: stack.slice(0, -1) }));
+    setRedoStack((prev) => ({
+      ...prev,
+      [currentPage.id]: [...(prev[currentPage.id] || []), currentPage.blocks],
+    }));
+    void onSavePage({ ...currentPage, blocks: prevBlocks }, false);
+  };
+
+  const handleRedo = () => {
+    if (!currentPage) return;
+    const stack = redoStack[currentPage.id] || [];
+    if (stack.length === 0) return;
+    const nextBlocks = stack[stack.length - 1];
+    setRedoStack((prev) => ({ ...prev, [currentPage.id]: stack.slice(0, -1) }));
+    setUndoStack((prev) => ({
+      ...prev,
+      [currentPage.id]: [...(prev[currentPage.id] || []), currentPage.blocks],
+    }));
+    void onSavePage({ ...currentPage, blocks: nextBlocks }, false);
+  };
+
   const updateBlock = (blockId: string, patch: Partial<PageBlock>) => {
     if (!currentPage) return;
     const nextBlocks = currentPage.blocks.map((b) =>
       b.id === blockId ? { ...b, ...patch } : b
     );
-    void onSavePage({ ...currentPage, blocks: nextBlocks }, false);
+    commitBlocksWithHistory(nextBlocks, true);
   };
 
   const handleMoveBlock = (blockId: string, x: number, y: number) => {
@@ -145,6 +203,83 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
       b.id === blockId ? { ...b, x, y } : b
     );
     void onSavePage({ ...currentPage, blocks: nextBlocks }, false);
+  };
+
+  const handleResizeBlock = (blockId: string, w: number, h: number) => {
+    if (!currentPage) return;
+    const nextBlocks = currentPage.blocks.map((b) =>
+      b.id === blockId ? { ...b, w, h } : b
+    );
+    void onSavePage({ ...currentPage, blocks: nextBlocks }, false);
+  };
+
+  const handleDuplicateSelectedBlock = () => {
+    if (!currentPage || !selectedBlock) return;
+    const copyId = `blk-${Date.now().toString(36)}`;
+    const clone: PageBlock = {
+      ...selectedBlock,
+      id: copyId,
+      x: Math.min(90, selectedBlock.x + 3),
+      y: Math.min(90, selectedBlock.y + 3),
+    };
+    commitBlocksWithHistory([...currentPage.blocks, clone], true);
+    setSelectedBlockId(copyId);
+  };
+
+  const handleLayerOrder = (direction: "front" | "back") => {
+    if (!currentPage || !selectedBlock) return;
+    const others = currentPage.blocks.filter((b) => b.id !== selectedBlock.id);
+    const ordered =
+      direction === "front" ? [...others, selectedBlock] : [selectedBlock, ...others];
+    commitBlocksWithHistory(ordered, true);
+  };
+
+  const handlePullContentToCurrentPage = (params: {
+    title: string;
+    author: string;
+    content: string;
+    imageUrl?: string;
+  }) => {
+    if (!currentPage) return;
+    let imgDone = false;
+    const nextBlocks = currentPage.blocks.map((b) => {
+      if (b.type === "heading") return { ...b, content: params.title || b.content };
+      if (b.type === "text") {
+        const body = params.content.trim()
+          ? params.author
+            ? `Oleh: ${params.author}\n\n${params.content}`
+            : params.content
+          : params.author
+            ? `Karya: ${params.author}`
+            : b.content;
+        return { ...b, content: body };
+      }
+      if (b.type === "image" && params.imageUrl && !imgDone) {
+        imgDone = true;
+        return {
+          ...b,
+          imageUrl: params.imageUrl,
+          caption: params.title ? `${params.title} — ${params.author}` : b.caption,
+        };
+      }
+      return b;
+    });
+    if (params.imageUrl && !imgDone) {
+      nextBlocks.push({
+        id: `blk-${Date.now().toString(36)}`,
+        type: "image",
+        x: 54,
+        y: 22,
+        w: 38,
+        h: 34,
+        content: "",
+        imageUrl: params.imageUrl,
+        caption: params.title || params.author,
+      });
+    }
+    commitBlocksWithHistory(nextBlocks, true);
+    setFeedbackMsg(`Konten "${params.title}" dimuat ke Halaman ${currentPage.pageNumber}.`);
+    setTimeout(() => setFeedbackMsg(null), 2500);
   };
 
   const handleAddBlock = (type: BlockType) => {
@@ -358,11 +493,14 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
       ? editionPages.find((p) => p.pageNumber === currentPage.pageNumber + 1) || null
       : null;
 
+  const canUndo = currentPage ? (undoStack[currentPage.id]?.length || 0) > 0 : false;
+  const canRedo = currentPage ? (redoStack[currentPage.id]?.length || 0) > 0 : false;
+
   return (
     <div className="space-y-4">
-      {/* Top Studio Bar */}
+      {/* Top DTP Studio Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={activeEdition.id}
             onChange={(e) => {
@@ -370,7 +508,7 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
               setSelectedPageId(null);
               setSelectedBlockId(null);
             }}
-            className="px-3 py-1.5 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded-lg max-w-[240px]"
+            className="px-3 py-1.5 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded-lg max-w-[220px]"
           >
             {editions.map((ed) => (
               <option key={ed.id} value={ed.id}>
@@ -379,8 +517,10 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
             ))}
           </select>
 
-          <span className="text-xs text-slate-500 tabular-nums">
-            Status: <strong className="text-slate-800">{WORKFLOW_STATUS_LABELS[activeEdition.status]}</strong>
+          <span className="text-[11px] text-slate-500 tabular-nums hidden sm:inline">
+            {activeEdition.paperSize || "A4"} · {activeEdition.orientation || "portrait"} ·{" "}
+            {activeEdition.colorMode === "bw" ? "Hitam Putih" : "Berwarna"} ·{" "}
+            <strong className="text-slate-800">{WORKFLOW_STATUS_LABELS[activeEdition.status]}</strong>
           </span>
 
           <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
@@ -414,6 +554,30 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
             Margin & Bleed
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowGrid((g) => !g)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap ${
+              showGrid ? "border-sky-600 text-sky-700 bg-sky-50" : "border-slate-200 text-slate-600"
+            }`}
+            title="Tampilkan kisi kolom tata letak"
+          >
+            <Grid className="w-3.5 h-3.5" />
+            Grid
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSnapToGrid((s) => !s)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap ${
+              snapToGrid ? "border-sky-600 text-sky-700 bg-sky-50" : "border-slate-200 text-slate-600"
+            }`}
+            title="Aktifkan snap elemen ke grid"
+          >
+            <Magnet className="w-3.5 h-3.5" />
+            Snap
+          </button>
+
           <select
             value={String(zoom)}
             onChange={(e) => setZoom(Number(e.target.value))}
@@ -427,13 +591,34 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={handleUndo}
+              className="p-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-35 border-r border-slate-200"
+              title="Batalkan perubahan terakhir"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={handleRedo}
+              className="p-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-35"
+              title="Ulangi perubahan"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleGenerateAutoToc}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
             <ListOrdered className="w-3.5 h-3.5" />
-            Daftar Isi Otomatis
+            Daftar Isi
           </button>
 
           <button
@@ -451,7 +636,7 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
             <FileCheck2 className="w-3.5 h-3.5" />
-            Periksa Kualitas
+            Preflight Cetak
           </button>
 
           <button
@@ -459,8 +644,8 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
             onClick={() => setShowWorkflowModal(true)}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
-            <Eye className="w-3.5 h-3.5" />
-            Alur Persetujuan
+            <Layers className="w-3.5 h-3.5" />
+            Status Produksi
           </button>
 
           {currentPage && (
@@ -477,18 +662,18 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
         </div>
       </div>
 
-      {/* Export Action Strip */}
+      {/* Print Production & Export Strip */}
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-500 mr-1">Publikasi & Ekspor:</span>
+          <span className="text-xs font-medium text-slate-500 mr-1">Produksi & Ekspor Master:</span>
           <button
             type="button"
             disabled={Boolean(exporting)}
             onClick={() => handleExportPdf("print")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            PDF Kualitas Cetak
+            PDF Siap Cetak (HQ)
           </button>
           <button
             type="button"
@@ -497,7 +682,7 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            PDF Versi Digital
+            PDF Ringan
           </button>
           <button
             type="button"
@@ -514,14 +699,6 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
           >
             <Printer className="w-3.5 h-3.5" />
             Cetak Langsung
-          </button>
-          <button
-            type="button"
-            onClick={() => onShareLink(activeEdition)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            Bagikan Tautan
           </button>
         </div>
 
@@ -639,11 +816,14 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
                 interactive
                 selectedBlockId={selectedBlockId}
                 showGuides={showGuides}
+                showGrid={showGrid}
+                snapToGrid={snapToGrid}
                 onSelectBlock={(id) => {
                   setSelectedBlockId(id);
                   setRightTab("block");
                 }}
                 onMoveBlock={handleMoveBlock}
+                onResizeBlock={handleResizeBlock}
               />
               {spreadCompanion && (
                 <PageCanvas
@@ -652,6 +832,7 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
                   scale={zoom}
                   interactive={false}
                   showGuides={showGuides}
+                  showGrid={showGrid}
                 />
               )}
             </div>
@@ -664,15 +845,15 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4 max-h-[760px] overflow-y-auto">
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {[
-              { id: "block", label: "Blok" },
+              { id: "block", label: "Elemen" },
               { id: "page", label: "Halaman" },
-              { id: "add", label: "Tambah" },
+              { id: "add", label: "Tambah & Tarik" },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setRightTab(t.id as "block" | "page" | "add")}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   rightTab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
                 }`}
               >
@@ -685,31 +866,54 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
             <div className="space-y-4">
               {!selectedBlock ? (
                 <p className="text-xs text-slate-500 py-6 text-center">
-                  Klik elemen teks, judul, foto, atau kotak di kanvas untuk menyunting atau menggesernya.
+                  Klik elemen di kanvas untuk menggeser, menarik sudut kanan bawah untuk ubah ukuran, atau menyunting isinya.
                 </p>
               ) : (
                 <>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-slate-100">
                     <span className="text-xs font-semibold text-slate-900">
-                      Properti Elemen ({selectedBlock.type})
+                      Elemen ({selectedBlock.type})
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!currentPage) return;
-                        void onSavePage(
-                          {
-                            ...currentPage,
-                            blocks: currentPage.blocks.filter((b) => b.id !== selectedBlock.id),
-                          },
-                          false
-                        );
-                        setSelectedBlockId(null);
-                      }}
-                      className="text-xs text-rose-600 hover:text-rose-700 font-medium"
-                    >
-                      Hapus Blok
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleLayerOrder("front")}
+                        className="px-2 py-1 text-[11px] border border-slate-200 rounded text-slate-700 hover:bg-slate-50"
+                        title="Bawa ke depan"
+                      >
+                        Maju
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleLayerOrder("back")}
+                        className="px-2 py-1 text-[11px] border border-slate-200 rounded text-slate-700 hover:bg-slate-50"
+                        title="Kirim ke belakang"
+                      >
+                        Mundur
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDuplicateSelectedBlock}
+                        className="px-2 py-1 text-[11px] border border-slate-200 rounded text-slate-700 hover:bg-slate-50"
+                        title="Duplikat elemen"
+                      >
+                        Duplikat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!currentPage) return;
+                          commitBlocksWithHistory(
+                            currentPage.blocks.filter((b) => b.id !== selectedBlock.id),
+                            true
+                          );
+                          setSelectedBlockId(null);
+                        }}
+                        className="px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 rounded font-medium"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
 
                   {selectedBlock.type !== "image" && selectedBlock.type !== "ornament" && (
@@ -1023,30 +1227,88 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
           )}
 
           {rightTab === "add" && (
-            <div className="space-y-2">
-              <p className="text-xs text-slate-500 mb-2">
-                Tambahkan elemen visual baru ke halaman {currentPage?.pageNumber}:
-              </p>
-              {[
-                { type: "heading" as BlockType, label: "Judul Utama (Heading)" },
-                { type: "subheading" as BlockType, label: "Subjudul / Kicker Rubrik" },
-                { type: "text" as BlockType, label: "Kolom Artikel Teks" },
-                { type: "image" as BlockType, label: "Bingkai Foto / Ilustrasi" },
-                { type: "quote" as BlockType, label: "Kutipan Sorotan (Pull Quote)" },
-                { type: "fact-box" as BlockType, label: "Kotak Informasi / Profil" },
-                { type: "ornament" as BlockType, label: "Bentuk & Ornamen Warna" },
-                { type: "qr-block" as BlockType, label: "QR Code Tautan Sekolah" },
-              ].map((item) => (
-                <button
-                  key={item.type}
-                  type="button"
-                  onClick={() => handleAddBlock(item.type)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-50"
-                >
-                  <span>{item.label}</span>
-                  <Plus className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-              ))}
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-slate-800">
+                  Sisipkan Elemen Tata Letak (Hal {currentPage?.pageNumber})
+                </p>
+                {[
+                  { type: "heading" as BlockType, label: "Judul Utama (Heading)" },
+                  { type: "subheading" as BlockType, label: "Subjudul / Kicker Rubrik" },
+                  { type: "text" as BlockType, label: "Kolom Artikel Teks" },
+                  { type: "image" as BlockType, label: "Bingkai Foto / Ilustrasi" },
+                  { type: "quote" as BlockType, label: "Kutipan Sorotan (Pull Quote)" },
+                  { type: "fact-box" as BlockType, label: "Kotak Informasi / Profil" },
+                  { type: "ornament" as BlockType, label: "Bentuk & Ornamen Warna" },
+                  { type: "qr-block" as BlockType, label: "QR Code Tautan Sekolah" },
+                ].map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => handleAddBlock(item.type)}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-50"
+                  >
+                    <span>{item.label}</span>
+                    <Plus className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+                ))}
+              </div>
+
+              {(articles.length > 0 || contributions.length > 0) && (
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  <p className="text-xs font-semibold text-slate-800">
+                    Tarik Naskah & Karya ke Halaman Ini
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Muat langsung artikel atau karya tersimpan ke blok halaman aktif.
+                  </p>
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                    {articles.map((art) => (
+                      <button
+                        key={art.id}
+                        type="button"
+                        onClick={() =>
+                          handlePullContentToCurrentPage({
+                            title: art.title,
+                            author: art.authorName || "Redaksi",
+                            content: art.content,
+                            imageUrl: art.imageUrl,
+                          })
+                        }
+                        className="w-full text-left p-2 border border-slate-200 rounded-lg hover:bg-slate-50"
+                      >
+                        <p className="text-xs font-medium text-slate-900 truncate">{art.title}</p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          Artikel · {art.rubrik || "Berita"}
+                        </p>
+                      </button>
+                    ))}
+                    {contributions.map((c) => {
+                      const prodNote = c.productUrl ? `\n\nTautan Produk: ${c.productUrl}` : "";
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            handlePullContentToCurrentPage({
+                              title: c.title,
+                              author: `${c.contributorName}${c.classOrSubject ? ` (${c.classOrSubject})` : ""}`,
+                              content: `${c.content || ""}${prodNote}`,
+                              imageUrl: c.mediaUrl,
+                            })
+                          }
+                          className="w-full text-left p-2 border border-slate-200 rounded-lg hover:bg-slate-50"
+                        >
+                          <p className="text-xs font-medium text-slate-900 truncate">{c.title}</p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {c.contributorType === "peserta_didik" ? "Karya Siswa" : "Karya Guru"} · {c.contributorName}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1070,14 +1332,20 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
         ))}
       </div>
 
-      {/* Quality Check Modal */}
+      {/* Preflight Print Inspection Modal */}
       {qaIssues !== null && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print">
           <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full p-6 space-y-4 max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="text-lg font-semibold text-slate-900">
-                Hasil Pemeriksaan Pra-Terbit
-              </h3>
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Hasil Preflight Produksi & Cetak
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {activeEdition.paperSize || "A4"} ({activeEdition.orientation || "portrait"}) · Bleed{" "}
+                  {activeEdition.bleedMm ?? 3}mm · Margin {activeEdition.marginMm ?? 15}mm
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setQaIssues(null)}
@@ -1091,46 +1359,66 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
               <div className="py-6 flex items-center gap-3 text-emerald-700">
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <p className="text-sm font-medium">
-                  Seluruh halaman lolos pemeriksaan: tidak ada halaman kosong, teks terpotong, gambar pecah, atau rubrik inti yang terlewat.
+                  Seluruh halaman lolos pemeriksaan pra-cetak: tidak ada halaman kosong, teks terpotong, gambar pecah, atau rubrik inti yang terlewat.
                 </p>
               </div>
             ) : (
               <div className="space-y-2.5">
-                {qaIssues.map((issue) => (
-                  <div
-                    key={issue.id}
-                    className="p-3 border border-slate-200 rounded-lg flex items-start gap-2.5"
-                  >
-                    <AlertTriangle
-                      className={`w-4 h-4 mt-0.5 shrink-0 ${
-                        issue.severity === "error"
-                          ? "text-rose-600"
-                          : issue.severity === "warning"
-                            ? "text-amber-600"
-                            : "text-sky-600"
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900">
-                        {issue.category}
-                      </p>
-                      <p className="text-xs text-slate-600 mt-0.5">{issue.message}</p>
+                {qaIssues.map((issue) => {
+                  const targetPg = issue.pageNumber
+                    ? editionPages.find((p) => p.pageNumber === issue.pageNumber)
+                    : null;
+                  return (
+                    <div
+                      key={issue.id}
+                      className="p-3 border border-slate-200 rounded-lg flex items-start justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <AlertTriangle
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            issue.severity === "error"
+                              ? "text-rose-600"
+                              : issue.severity === "warning"
+                                ? "text-amber-600"
+                                : "text-sky-600"
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900">
+                            {issue.category}
+                          </p>
+                          <p className="text-xs text-slate-600 mt-0.5">{issue.message}</p>
+                        </div>
+                      </div>
+                      {targetPg && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPageId(targetPg.id);
+                            setSelectedBlockId(null);
+                            setQaIssues(null);
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-medium border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 shrink-0 whitespace-nowrap"
+                        >
+                          Buka Hal {targetPg.pageNumber}
+                        </button>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Workflow Approval Modal */}
+      {/* Personal Production Stage Modal */}
       {showWorkflowModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print">
           <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-lg font-semibold text-slate-900">
-                Alur Persetujuan Penerbitan
+                Tahap Produksi Edisi
               </h3>
               <button
                 type="button"
@@ -1147,13 +1435,13 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Catatan Editor / Kepala Sekolah
+                Catatan Produksi Pribadi
               </label>
               <textarea
                 rows={3}
                 value={workflowNotes}
                 onChange={(e) => setWorkflowNotes(e.target.value)}
-                placeholder="Tambahkan catatan revisi atau pengesahan terbit..."
+                placeholder="Contoh: Layout selesai, siap cetak di percetakan A4 glossy..."
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
               />
             </div>
@@ -1166,7 +1454,7 @@ export const MagazineEditorView: React.FC<MagazineEditorViewProps> = ({
                   key={st}
                   type="button"
                   onClick={async () => {
-                    await onTransitionStatus(activeEdition, st, workflowNotes || "Pembaruan status redaksi");
+                    await onTransitionStatus(activeEdition, st, workflowNotes || "Pembaruan tahap produksi");
                     setShowWorkflowModal(false);
                     setWorkflowNotes("");
                   }}

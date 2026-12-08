@@ -30,12 +30,12 @@ export type EditionStatus =
   | "published";
 
 export const WORKFLOW_STATUS_LABELS: Record<EditionStatus, string> = {
-  draft: "Draft",
-  review: "Diperiksa Editor",
-  revision: "Direvisi",
-  approved: "Disetujui Kepala Sekolah",
-  ready: "Siap Terbit",
-  published: "Terbit",
+  draft: "Draft Produksi",
+  review: "Proofreading & Cek",
+  revision: "Revisi Tata Letak",
+  approved: "Finalisasi Pra-Cetak",
+  ready: "Siap Cetak",
+  published: "Master Selesai",
 };
 
 export type JenjangPendidikan =
@@ -288,6 +288,7 @@ export interface Contribution {
   title: string;
   content?: string;
   mediaUrl?: string;
+  productUrl?: string;
   editionId?: string;
   status: "submitted" | "curated" | "published" | "revision";
   createdAt?: unknown;

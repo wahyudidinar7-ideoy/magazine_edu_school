@@ -1,7 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, Image as ImageIcon, Plus, Send, Sparkles, Trash2, Upload } from "lucide-react";
+import { Check, ExternalLink, Image as ImageIcon, Link2, Plus, Send, Sparkles, Trash2, Upload } from "lucide-react";
 import { Contribution, MagazinePage, School } from "../types/magazine";
 import { makeId } from "../services/firestoreService";
+
+function getSafeHttpUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const withProtocol = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/.*)?$/.test(trimmed)
+      ? `https://${trimmed}`
+      : "";
+  if (!withProtocol) return "";
+  try {
+    const parsed = new URL(withProtocol);
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.toString()
+      : "";
+  } catch {
+    return "";
+  }
+}
 
 interface ContributionsViewProps {
   mode: "student" | "teacher";
@@ -67,6 +86,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
   const [category, setCategory] = useState(list[0]?.category || categories[0]);
   const [content, setContent] = useState(list[0]?.content || "");
   const [mediaUrl, setMediaUrl] = useState(list[0]?.mediaUrl || "");
+  const [productUrl, setProductUrl] = useState(list[0]?.productUrl || "");
   const [status, setStatus] = useState<Contribution["status"]>(list[0]?.status || "submitted");
   const [targetPageId, setTargetPageId] = useState(pages[0]?.id || "");
   const [aiBusy, setAiBusy] = useState(false);
@@ -84,6 +104,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     setCategory(first?.category || defaultCats[0]);
     setContent(first?.content || "");
     setMediaUrl(first?.mediaUrl || "");
+    setProductUrl(first?.productUrl || "");
     setStatus(first?.status || "submitted");
     setMsg(null);
   }, [mode, targetType]);
@@ -96,6 +117,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     setCategory(item.category || categories[0]);
     setContent(item.content || "");
     setMediaUrl(item.mediaUrl || "");
+    setProductUrl(item.productUrl || "");
     setStatus(item.status);
   };
 
@@ -107,6 +129,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     setCategory(categories[0]);
     setContent("");
     setMediaUrl("");
+    setProductUrl("");
     setStatus("submitted");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -153,14 +176,22 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
         if (!title.trim()) {
           setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
         }
-        setMsg("File gambar karya siswa berhasil diunggah.");
+        setMsg(
+          mode === "student"
+            ? "File gambar karya siswa berhasil diunggah."
+            : "File gambar karya guru berhasil diunggah."
+        );
       } else if (file.type.startsWith("text/") || /\.(txt|md)$/i.test(file.name)) {
         const text = (await file.text()).slice(0, 20000);
         setContent(text);
         if (!title.trim()) {
           setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
         }
-        setMsg("Naskah karya siswa berhasil dimuat dari file.");
+        setMsg(
+          mode === "student"
+            ? "Naskah karya siswa berhasil dimuat dari file."
+            : "Naskah karya guru berhasil dimuat dari file."
+        );
       } else {
         setMsg("Format file tidak didukung. Gunakan gambar (JPG/PNG/WEBP) atau teks (.TXT/.MD).");
       }
@@ -213,6 +244,12 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
       setMsg("Judul karya dan nama penulis wajib diisi.");
       return;
     }
+    const trimmedProduct = productUrl.trim();
+    const safeLink = trimmedProduct ? getSafeHttpUrl(trimmedProduct) : "";
+    if (mode === "teacher" && trimmedProduct && !safeLink) {
+      setMsg("Format link produk tidak valid. Gunakan URL seperti https://...");
+      return;
+    }
     const isNew = !selectedId;
     const id = selectedId || makeId("ctr");
     await onSaveContribution(
@@ -227,6 +264,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
         title: title.trim().slice(0, 200),
         content: content.slice(0, 20000),
         mediaUrl: mediaUrl ? mediaUrl.slice(0, 175000) : "",
+        productUrl: mode === "teacher" ? safeLink.slice(0, 2000) : "",
         status,
       },
       isNew
@@ -235,6 +273,8 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
     setMsg("Karya berhasil disimpan.");
     setTimeout(() => setMsg(null), 2500);
   };
+
+  const safeProductUrl = getSafeHttpUrl(productUrl);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6 items-start">
@@ -269,7 +309,7 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                     : "border-slate-200 hover:bg-slate-50"
                 }`}
               >
-                {mode === "student" && c.mediaUrl && (
+                {c.mediaUrl && (
                   <img
                     src={c.mediaUrl}
                     alt={c.title}
@@ -282,6 +322,12 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                   <p className="text-[11px] text-slate-500 mt-1 truncate">
                     {c.contributorName} · {c.category} · {c.status}
                   </p>
+                  {mode === "teacher" && c.productUrl && (
+                    <p className="text-[10px] text-sky-700 mt-0.5 flex items-center gap-1 truncate">
+                      <Link2 className="w-3 h-3 shrink-0" />
+                      Link produk tersedia
+                    </p>
+                  )}
                 </div>
               </div>
             ))
@@ -366,66 +412,113 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
           </div>
         </div>
 
-        {mode === "student" && (
-          <div className="p-4 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
-                  Upload Karya Siswa (Opsional)
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Unggah foto lukisan, kaligrafi, komik, kerajinan, fotografi siswa (JPG/PNG/WEBP), atau naskah (.TXT/.MD) jika ada.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,.txt,.md"
-                  onChange={handleStudentFileUpload}
-                  className="hidden"
-                />
+        <div className="p-4 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
+                {mode === "student"
+                  ? "Upload Karya Siswa (Opsional)"
+                  : "Upload Karya / Dokumentasi Guru (Opsional)"}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {mode === "student"
+                  ? "Unggah foto lukisan, kaligrafi, komik, kerajinan, fotografi siswa (JPG/PNG/WEBP), atau naskah (.TXT/.MD) jika ada."
+                  : "Unggah foto media pembelajaran, sampul modul, dokumentasi praktik baik (JPG/PNG/WEBP), atau naskah (.TXT/.MD) jika ada."}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,.txt,.md"
+                onChange={handleStudentFileUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {uploadingFile ? "Memproses..." : mediaUrl ? "Ganti File Karya" : "Upload Karya"}
+              </button>
+              {mediaUrl && (
                 <button
                   type="button"
-                  disabled={uploadingFile}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
+                  onClick={() => {
+                    setMediaUrl("");
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-rose-200 text-rose-700 bg-white text-xs font-medium rounded-lg hover:bg-rose-50 whitespace-nowrap"
                 >
-                  <Upload className="w-3.5 h-3.5" />
-                  {uploadingFile ? "Memproses..." : mediaUrl ? "Ganti File Karya" : "Upload Karya"}
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
                 </button>
-                {mediaUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMediaUrl("");
-                      if (fileInputRef.current) fileInputRef.current.value = "";
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-rose-200 text-rose-700 bg-white text-xs font-medium rounded-lg hover:bg-rose-50 whitespace-nowrap"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Hapus
-                  </button>
-                )}
+              )}
+            </div>
+          </div>
+
+          {mediaUrl && (
+            <div className="flex items-center gap-3 pt-2 border-t border-slate-200">
+              <img
+                src={mediaUrl}
+                alt={title || (mode === "student" ? "Lampiran karya peserta didik" : "Lampiran karya guru")}
+                referrerPolicy="no-referrer"
+                className="w-28 h-24 object-cover rounded-lg border border-slate-200 bg-white shrink-0"
+              />
+              <div className="text-xs text-slate-600 space-y-1">
+                <p className="font-medium text-slate-800">Lampiran visual karya siap dimuat</p>
+                <p className="text-[11px] text-slate-500">
+                  {mode === "student"
+                    ? "Gambar ini tersimpan bersama karya siswa dan otomatis disertakan saat dimuat ke halaman majalah."
+                    : "Gambar ini tersimpan bersama karya guru dan otomatis disertakan saat dimuat ke halaman majalah."}
+                </p>
               </div>
             </div>
+          )}
+        </div>
 
-            {mediaUrl && (
-              <div className="flex items-center gap-3 pt-2 border-t border-slate-200">
-                <img
-                  src={mediaUrl}
-                  alt={title || "Lampiran karya peserta didik"}
-                  referrerPolicy="no-referrer"
-                  className="w-28 h-24 object-cover rounded-lg border border-slate-200 bg-white shrink-0"
-                />
-                <div className="text-xs text-slate-600 space-y-1">
-                  <p className="font-medium text-slate-800">Lampiran visual karya siap dimuat</p>
-                  <p className="text-[11px] text-slate-500">
-                    Gambar ini tersimpan bersama karya siswa dan otomatis disertakan saat dimuat ke halaman majalah.
-                  </p>
-                </div>
-              </div>
+        {mode === "teacher" && (
+          <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
+            <label className="block text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-slate-600" />
+              Link Produk yang Dapat Diakses (Opsional)
+            </label>
+            <p className="text-[11px] text-slate-500">
+              Tautkan modul ajar, video praktik baik, media pembelajaran interaktif, atau publikasi (Google Drive, YouTube, Canva, LMS, dll).
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                type="url"
+                value={productUrl}
+                onChange={(e) => setProductUrl(e.target.value)}
+                placeholder="https://drive.google.com/... atau https://..."
+                maxLength={2000}
+                className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+              />
+              {safeProductUrl ? (
+                <a
+                  href={safeProductUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Link Produk
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-400 border border-slate-200 text-xs font-medium rounded-lg whitespace-nowrap">
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Link Produk
+                </span>
+              )}
+            </div>
+            {productUrl.trim() && !safeProductUrl && (
+              <p className="text-[11px] text-rose-600">
+                Masukkan tautan web yang valid (misalnya diawali https://...).
+              </p>
             )}
           </div>
         )}
@@ -476,13 +569,17 @@ export const ContributionsView: React.FC<ContributionsViewProps> = ({
                       return;
                     }
                     const pgId = targetPageId || pages[0]?.id;
-                    if (!pgId || (!content.trim() && !mediaUrl)) return;
+                    if (!pgId || (!content.trim() && !mediaUrl && !safeProductUrl)) return;
+                    const injectedContent =
+                      mode === "teacher" && safeProductUrl && !content.includes(safeProductUrl)
+                        ? `${content.trim() ? `${content.trim()}\n\n` : ""}Tautan Produk: ${safeProductUrl}`
+                        : content;
                     await onInjectTextToPage(
                       title,
                       `${contributorName} (${classOrSubject || category})`,
-                      content,
+                      injectedContent,
                       pgId,
-                      mode === "student" && mediaUrl ? mediaUrl : undefined
+                      mediaUrl ? mediaUrl : undefined
                     );
                     setMsg("Karya dimasukkan ke halaman majalah.");
                   }}

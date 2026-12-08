@@ -68,10 +68,19 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
   );
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Team member form
+  // Producer & Production preferences + Masthead form
+  const [defaultPaperSize, setDefaultPaperSize] = useState<SchoolSetting["defaultPaperSize"]>(
+    schoolSetting?.defaultPaperSize || "A4"
+  );
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(
+    schoolSetting?.autoSaveEnabled !== false
+  );
+  const [watermarkDraft, setWatermarkDraft] = useState<boolean>(
+    Boolean(schoolSetting?.watermarkDraft)
+  );
   const [memberName, setMemberName] = useState("");
   const [memberRole, setMemberRole] = useState<UserRole>("editor");
-  const [memberDivision, setMemberDivision] = useState("Redaksi & Penyuntingan");
+  const [memberDivision, setMemberDivision] = useState("Tata Letak & Penyuntingan");
 
   if (mode === "school") {
     const handleSave = async () => {
@@ -120,7 +129,7 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
           <div className="flex items-center justify-between pb-3 border-b border-slate-200">
             <div>
               <h1 className="text-xl font-semibold text-slate-900">
-                Pengaturan Identitas Sekolah
+                Profil Sekolah & Identitas Penerbitan
               </h1>
               <p className="text-xs text-slate-500 mt-1">
                 Data sekolah ini otomatis mengisi sampul, footer, profil sekolah, dan QR Code cover belakang.
@@ -232,7 +241,7 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Bahasa Default Penerbitan
+                Bahasa Default Produksi
               </label>
               <select
                 value={language}
@@ -274,7 +283,7 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 whitespace-nowrap"
             >
               <Check className="w-3.5 h-3.5" />
               Simpan Pengaturan Sekolah
@@ -285,30 +294,132 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
     );
   }
 
-  // mode === "users"
+  // mode === "users" -> Personal Producer Profile, Production Preferences & Masthead Credits
+  const handleSaveProducerPrefs = async () => {
+    if (!isAuthenticated) {
+      onRequireSignIn();
+      return;
+    }
+    const schoolId = activeSchool?.id || "default-school";
+    await onSaveSetting({
+      id: schoolSetting?.id || `set-${schoolId}`,
+      schoolId,
+      ownerId,
+      defaultPaperSize,
+      defaultLanguage: language,
+      autoSaveEnabled,
+      watermarkDraft,
+    });
+    setMsg("Preferensi studio pribadi berhasil disimpan.");
+    setTimeout(() => setMsg(null), 2500);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
           <div>
             <h1 className="text-xl font-semibold text-slate-900">
-              Tim Redaksi & Hak Akses Pengguna (RBAC)
+              Profil Produser & Preferensi Studio Cetak
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Kelola 9 peran redaksi sekolah serta pantau riwayat persetujuan dan log aktivitas.
+              Atur akun pribadi studio Anda serta standar bawaan kertas, bahasa, dan penyimpanan otomatis.
             </p>
           </div>
-          {user && (
-            <span className="text-xs text-slate-700">
-              Akun Anda: <strong>{ROLE_LABELS[user.role]}</strong>
-            </span>
-          )}
+          {msg && <span className="text-xs font-medium text-sky-700">{msg}</span>}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div className="p-4 border border-slate-200 rounded-lg bg-slate-50/60">
+            <p className="text-[11px] text-slate-500">Akun Produser Studio</p>
+            <p className="text-sm font-semibold text-slate-900 mt-1">
+              {user?.displayName || "Mode Pratinjau"}
+            </p>
+            <p className="text-xs text-slate-600 mt-0.5 truncate">
+              {user?.email || "Masuk dengan Google untuk sinkronisasi pribadi"}
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Ukuran Kertas Bawaan Studio
+            </label>
+            <select
+              value={defaultPaperSize}
+              onChange={(e) => setDefaultPaperSize(e.target.value as SchoolSetting["defaultPaperSize"])}
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+            >
+              <option value="A4">A4 (210 × 297 mm)</option>
+              <option value="A5">A5 (148 × 210 mm)</option>
+              <option value="B5">B5 (176 × 250 mm)</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Bahasa Utama Studio
+            </label>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+            >
+              {Object.entries(LANGUAGE_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-5">
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoSaveEnabled}
+                onChange={(e) => setAutoSaveEnabled(e.target.checked)}
+              />
+              Simpan otomatis tata letak halaman
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={watermarkDraft}
+                onChange={(e) => setWatermarkDraft(e.target.checked)}
+              />
+              Tandai proof sebagai draft sebelum final
+            </label>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSaveProducerPrefs}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 whitespace-nowrap"
+          >
+            <Check className="w-3.5 h-3.5" />
+            Simpan Preferensi Studio
+          </button>
+        </div>
+      </div>
+
+      {/* Masthead / Colophon Credits (keeps existing editorialTeams data compatible) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="pb-3 border-b border-slate-200">
+          <h2 className="text-base font-semibold text-slate-900">
+            Kredit Masthead & Kolofon Majalah (Opsional)
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Daftar nama kontributor atau pembina yang dicantumkan pada halaman Boks Redaksi / Kolofon majalah cetak.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nama Anggota Redaksi
+              Nama Tercantum
             </label>
             <input
               type="text"
@@ -319,7 +430,7 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Peran</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Peran di Kolofon</label>
             <select
               value={memberRole}
               onChange={(e) => setMemberRole(e.target.value as UserRole)}
@@ -334,7 +445,7 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Divisi / Tugas
+              Keterangan / Divisi
             </label>
             <input
               type="text"
@@ -366,10 +477,10 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
               );
               setMemberName("");
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 h-9"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 h-9 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            Tambah Anggota
+            Tambah ke Kolofon
           </button>
         </div>
 
@@ -378,9 +489,8 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
                 <th className="py-2 pr-4 font-medium">Nama</th>
-                <th className="py-2 pr-4 font-medium">Peran RBAC</th>
-                <th className="py-2 pr-4 font-medium">Divisi</th>
-                <th className="py-2 pr-4 font-medium">Status</th>
+                <th className="py-2 pr-4 font-medium">Peran</th>
+                <th className="py-2 pr-4 font-medium">Keterangan</th>
                 <th className="py-2 font-medium text-right">Aksi</th>
               </tr>
             </thead>
@@ -390,7 +500,6 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
                   <td className="py-2.5 pr-4 font-semibold text-slate-900">{m.memberName}</td>
                   <td className="py-2.5 pr-4 text-slate-700">{ROLE_LABELS[m.role] || m.role}</td>
                   <td className="py-2.5 pr-4 text-slate-600">{m.division || "Redaksi"}</td>
-                  <td className="py-2.5 pr-4 text-slate-600">{m.status}</td>
                   <td className="py-2.5 text-right">
                     {isAuthenticated && m.memberUid !== ownerId && (
                       <button
@@ -409,15 +518,15 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
         </div>
       </div>
 
-      {/* Approvals & Activity Logs */}
+      {/* Production History & Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
           <h2 className="text-base font-semibold text-slate-900">
-            Riwayat Persetujuan Alur Kerja
+            Riwayat Tahap Produksi
           </h2>
           {approvals.length === 0 ? (
             <p className="text-xs text-slate-500 py-4">
-              Belum ada catatan transisi persetujuan edisi.
+              Belum ada catatan transisi tahap produksi edisi.
             </p>
           ) : (
             <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
@@ -426,7 +535,7 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
                   <p className="font-semibold text-slate-900">
                     {WORKFLOW_STATUS_LABELS[a.toStatus as keyof typeof WORKFLOW_STATUS_LABELS] ||
                       a.toStatus}{" "}
-                    · oleh {a.reviewerName}
+                    · {a.reviewerName}
                   </p>
                   {a.notes && <p className="text-slate-600 mt-0.5">{a.notes}</p>}
                 </div>
@@ -437,11 +546,11 @@ export const SettingsAndUsersView: React.FC<SettingsAndUsersViewProps> = ({
 
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
           <h2 className="text-base font-semibold text-slate-900">
-            Log Aktivitas Redaksi
+            Catatan Aktivitas Studio
           </h2>
           {activityLogs.length === 0 ? (
             <p className="text-xs text-slate-500 py-4">
-              Aktivitas redaksi akan tercatat otomatis di sini.
+              Aktivitas produksi studio akan tercatat otomatis di sini.
             </p>
           ) : (
             <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">

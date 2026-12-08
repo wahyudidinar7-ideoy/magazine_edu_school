@@ -216,6 +216,7 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "content": { "type": "string", "maxLength": 20000 },
         "mediaUrl": { "type": "string", "maxLength": 180000 },
+        "productUrl": { "type": "string", "maxLength": 2000 },
         "editionId": { "type": "string", "maxLength": 128 },
         "status": { "type": "string", "enum": ["submitted", "curated", "published", "revision"] },
         "createdAt": { "type": "string", "format": "date-time" },

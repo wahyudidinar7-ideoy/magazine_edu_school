@@ -872,6 +872,7 @@ export async function saveContribution(item: Contribution, isNew = false) {
           title: item.title,
           content: item.content,
           mediaUrl: item.mediaUrl,
+          productUrl: item.productUrl,
           editionId: item.editionId,
           status: item.status,
           updatedAt: serverTimestamp(),

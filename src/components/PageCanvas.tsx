@@ -11,8 +11,11 @@ interface PageCanvasProps {
   interactive?: boolean;
   selectedBlockId?: string | null;
   showGuides?: boolean;
+  showGrid?: boolean;
+  snapToGrid?: boolean;
   onSelectBlock?: (blockId: string) => void;
   onMoveBlock?: (blockId: string, x: number, y: number) => void;
+  onResizeBlock?: (blockId: string, w: number, h: number) => void;
   canvasRef?: (el: HTMLDivElement | null) => void;
 }
 
@@ -50,47 +53,66 @@ export const PageCanvas: React.FC<PageCanvasProps> = ({
   interactive = false,
   selectedBlockId,
   showGuides = false,
+  showGrid = false,
+  snapToGrid = false,
   onSelectBlock,
   onMoveBlock,
+  onResizeBlock,
   canvasRef,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{
+    mode: "move" | "resize";
     blockId: string;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
+    origW: number;
+    origH: number;
   } | null>(null);
 
   const dimsMm = getPaperDimensionsMm(edition);
-  // Base pixel ratio ~ 3.2px per mm (A4 = 672 x 950 logical px before CSS scale)
+  // Base pixel ratio ~ 3.1px per mm (A4 = 651 x 921 logical px before CSS scale)
   const baseWidth = Math.round(dimsMm.width * 3.1);
   const baseHeight = Math.round(dimsMm.height * 3.1);
 
-  const handlePointerDown = (e: React.PointerEvent, block: PageBlock) => {
+  const snapValue = (val: number) =>
+    snapToGrid ? Math.round(val / 2.5) * 2.5 : Math.round(val * 10) / 10;
+
+  const handlePointerDown = (e: React.PointerEvent, block: PageBlock, mode: "move" | "resize" = "move") => {
     if (!interactive) return;
     e.stopPropagation();
     onSelectBlock?.(block.id);
-    if (!onMoveBlock) return;
+    if (mode === "move" && !onMoveBlock) return;
+    if (mode === "resize" && !onResizeBlock) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     dragState.current = {
+      mode,
       blockId: block.id,
       startX: e.clientX,
       startY: e.clientY,
       origX: block.x,
       origY: block.y,
+      origW: block.w,
+      origH: block.h,
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragState.current || !containerRef.current || !onMoveBlock) return;
+    if (!dragState.current || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const dxPct = ((e.clientX - dragState.current.startX) / rect.width) * 100;
     const dyPct = ((e.clientY - dragState.current.startY) / rect.height) * 100;
-    const nextX = Math.max(0, Math.min(95, Math.round((dragState.current.origX + dxPct) * 10) / 10));
-    const nextY = Math.max(0, Math.min(95, Math.round((dragState.current.origY + dyPct) * 10) / 10));
-    onMoveBlock(dragState.current.blockId, nextX, nextY);
+    if (dragState.current.mode === "move" && onMoveBlock) {
+      const nextX = Math.max(0, Math.min(95, snapValue(dragState.current.origX + dxPct)));
+      const nextY = Math.max(0, Math.min(95, snapValue(dragState.current.origY + dyPct)));
+      onMoveBlock(dragState.current.blockId, nextX, nextY);
+    } else if (dragState.current.mode === "resize" && onResizeBlock) {
+      const nextW = Math.max(5, Math.min(100 - dragState.current.origX, snapValue(dragState.current.origW + dxPct)));
+      const nextH = Math.max(4, Math.min(100 - dragState.current.origY, snapValue(dragState.current.origH + dyPct)));
+      onResizeBlock(dragState.current.blockId, nextW, nextH);
+    }
   };
 
   const handlePointerUp = () => {
@@ -127,6 +149,18 @@ export const PageCanvas: React.FC<PageCanvasProps> = ({
         }}
         className="relative overflow-hidden border border-slate-300 shadow-sm select-none"
       >
+        {/* Optional DTP Column & Baseline Grid Overlay */}
+        {showGrid && (
+          <div
+            className="absolute inset-0 pointer-events-none z-35 opacity-35"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(14, 165, 233, 0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(14, 165, 233, 0.22) 1px, transparent 1px)",
+              backgroundSize: "8.3333% 24px",
+            }}
+          />
+        )}
+
         {/* Optional Header Strip */}
         {edition.showHeaderFooter !== false &&
           page.layoutType !== "cover-front" &&
@@ -153,7 +187,7 @@ export const PageCanvas: React.FC<PageCanvasProps> = ({
           return (
             <div
               key={block.id}
-              onPointerDown={(e) => handlePointerDown(e, block)}
+              onPointerDown={(e) => handlePointerDown(e, block, "move")}
               style={{
                 left: `${block.x}%`,
                 top: `${block.y}%`,
@@ -171,6 +205,15 @@ export const PageCanvas: React.FC<PageCanvasProps> = ({
                     : "z-10"
               }`}
             >
+              {isSelected && onResizeBlock && (
+                <div
+                  onPointerDown={(e) => handlePointerDown(e, block, "resize")}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  title="Seret untuk mengubah ukuran elemen"
+                  className="absolute -right-1.5 -bottom-1.5 w-3.5 h-3.5 bg-sky-600 border-2 border-white rounded-xs shadow cursor-nwse-resize z-40"
+                />
+              )}
               {block.type === "ornament" && (
                 <div
                   className="w-full h-full"

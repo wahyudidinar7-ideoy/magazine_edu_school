@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { NavTab, ROLE_LABELS, UserProfile } from "../types/magazine";
+import { NavTab, UserProfile } from "../types/magazine";
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -33,38 +33,38 @@ const MENU_GROUPS: {
   items: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[];
 }[] = [
   {
-    label: "Utama",
+    label: "Studio Utama",
     items: [
-      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { id: "wizard", label: "Buat Majalah Baru", icon: PlusSquare },
-      { id: "collections", label: "Koleksi Majalah", icon: FolderKanban },
-      { id: "planning", label: "Perencanaan Edisi", icon: CalendarRange },
+      { id: "dashboard", label: "Beranda Studio", icon: LayoutDashboard },
+      { id: "wizard", label: "Proyek Majalah Baru", icon: PlusSquare },
+      { id: "collections", label: "Daftar Proyek Edisi", icon: FolderKanban },
+      { id: "planning", label: "Peta Halaman (Flatplan)", icon: CalendarRange },
     ],
   },
   {
-    label: "Redaksi & Konten",
+    label: "Meja Naskah & Aset",
     items: [
-      { id: "rubrics", label: "Rubrik dan Kategori", icon: Layers },
-      { id: "articles", label: "Artikel dan Berita", icon: FileText },
-      { id: "gallery", label: "Galeri Foto", icon: ImageIcon },
-      { id: "student-works", label: "Karya Peserta Didik", icon: GraduationCap },
-      { id: "teacher-works", label: "Karya Guru", icon: BookOpen },
+      { id: "rubrics", label: "Master Rubrik", icon: Layers },
+      { id: "articles", label: "Meja Naskah & AI", icon: FileText },
+      { id: "gallery", label: "Pustaka Foto & Crop", icon: ImageIcon },
+      { id: "student-works", label: "Kurasi Karya Siswa", icon: GraduationCap },
+      { id: "teacher-works", label: "Kurasi Karya Guru", icon: BookOpen },
     ],
   },
   {
-    label: "Studio & Publikasi",
+    label: "Produksi & Cetak",
     items: [
-      { id: "templates", label: "Template Desain", icon: Palette },
-      { id: "editor", label: "Editor Majalah", icon: PenTool },
-      { id: "library", label: "Perpustakaan Digital", icon: Library },
+      { id: "templates", label: "Gaya & Palet Master", icon: Palette },
+      { id: "editor", label: "Studio Tata Letak", icon: PenTool },
+      { id: "library", label: "Pratinjau Cetak & Flipbook", icon: Library },
     ],
   },
   {
-    label: "Administrasi",
+    label: "Pengaturan Studio",
     items: [
-      { id: "school-settings", label: "Pengaturan Sekolah", icon: SchoolIcon },
-      { id: "user-settings", label: "Pengaturan Pengguna", icon: Users },
-      { id: "help", label: "Bantuan dan Panduan", icon: HelpCircle },
+      { id: "school-settings", label: "Profil Sekolah & Identitas", icon: SchoolIcon },
+      { id: "user-settings", label: "Profil Produser & Preferensi", icon: Users },
+      { id: "help", label: "Panduan Produksi", icon: HelpCircle },
     ],
   },
 ];
@@ -85,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             MAGAZINE EDU SCHOOL
           </p>
           <p className="text-[11px] text-slate-500 truncate mt-0.5">
-            {schoolName || "Smart Magazine Creator"}
+            {schoolName || "Personal Magazine Production Studio"}
           </p>
         </div>
         <button
@@ -139,12 +139,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {user.displayName}
             </p>
             <p className="text-[11px] text-slate-500 truncate mt-0.5">
-              {ROLE_LABELS[user.role] || user.role} · {user.email}
+              Produser Studio · {user.email}
             </p>
           </div>
         ) : (
           <p className="text-xs text-slate-500">
-            Mode Pratinjau · Masuk untuk menyimpan karya Anda.
+            Mode Pratinjau · Masuk untuk menyimpan proyek studio Anda.
           </p>
         )}
       </div>

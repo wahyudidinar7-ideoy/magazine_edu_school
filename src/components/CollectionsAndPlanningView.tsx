@@ -4,6 +4,7 @@ import { DEFAULT_RUBRIK_CATALOG, DEMO_IMAGES } from "../data/presets";
 import {
   Edition,
   EditionStatus,
+  MagazinePage,
   Section,
   WORKFLOW_STATUS_LABELS,
 } from "../types/magazine";
@@ -13,10 +14,11 @@ interface CollectionsAndPlanningViewProps {
   mode: "collections" | "planning" | "rubrics";
   editions: Edition[];
   sections: Section[];
+  pages?: MagazinePage[];
   activeEditionId: string | null;
   isAuthenticated: boolean;
   onSelectEdition: (editionId: string) => void;
-  onOpenEditor: (editionId: string) => void;
+  onOpenEditor: (editionId: string, pageId?: string) => void;
   onOpenReader: (editionId: string) => void;
   onDuplicateEdition: (edition: Edition) => Promise<void>;
   onDeleteEdition: (editionId: string) => Promise<void>;
@@ -29,6 +31,7 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
   mode,
   editions,
   sections,
+  pages = [],
   activeEditionId,
   isAuthenticated,
   onSelectEdition,
@@ -50,6 +53,9 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
   const editionSections = sections
     .filter((s) => s.editionId === activeEdition?.id)
     .sort((a, b) => a.orderIndex - b.orderIndex);
+  const editionPages = pages
+    .filter((p) => p.editionId === activeEdition?.id)
+    .sort((a, b) => a.pageNumber - b.pageNumber);
 
   if (mode === "collections") {
     const filtered = editions.filter((ed) => {
@@ -67,9 +73,9 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">Koleksi Majalah Sekolah</h1>
+            <h1 className="text-xl font-semibold text-slate-900">Daftar Proyek Edisi Majalah</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Kelola seluruh edisi, duplikasi edisi sebelumnya untuk terbitan baru, atau lanjutkan penyuntingan.
+              Kelola seluruh proyek majalah pribadi Anda, duplikasi master edisi sebelumnya, atau lanjutkan penyuntingan tata letak.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -85,7 +91,7 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
               onChange={(e) => setStatusFilter(e.target.value as "all" | EditionStatus)}
               className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
             >
-              <option value="all">Semua Status</option>
+              <option value="all">Semua Tahap</option>
               {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
                 <option key={k} value={k}>
                   {label}
@@ -112,7 +118,7 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
               <div className="p-5 flex-1 flex flex-col justify-between">
                 <div>
                   <p className="text-[11px] font-medium text-slate-500 tabular-nums">
-                    {ed.editionNumber || "Edisi"} · {ed.pageCount} halaman ·{" "}
+                    {ed.editionNumber || "Edisi"} · {ed.pageCount} halaman · {ed.paperSize || "A4"} ·{" "}
                     {WORKFLOW_STATUS_LABELS[ed.status]}
                   </p>
                   <h3 className="text-base font-semibold text-slate-900 mt-1">
@@ -127,26 +133,26 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
                   <button
                     type="button"
                     onClick={() => onOpenReader(ed.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    Baca
+                    Proof Cetak
                   </button>
                   {isAuthenticated && (
                     <>
                       <button
                         type="button"
                         onClick={() => onOpenEditor(ed.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 whitespace-nowrap"
                       >
                         <PenTool className="w-3.5 h-3.5" />
-                        Editor
+                        Studio
                       </button>
                       <button
                         type="button"
                         onClick={() => void onDuplicateEdition(ed)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50"
-                        title="Duplikasi edisi"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
+                        title="Duplikasi proyek edisi"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         Duplikasi
@@ -155,7 +161,7 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
                         type="button"
                         onClick={() => void onDeleteEdition(ed.id)}
                         className="ml-auto p-1.5 text-slate-400 hover:text-rose-600"
-                        title="Hapus edisi"
+                        title="Hapus proyek"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -175,9 +181,9 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">Perencanaan Edisi</h1>
+            <h1 className="text-xl font-semibold text-slate-900">Peta Halaman (Flatplan Produksi)</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Pantau pembagian halaman, kelengkapan rubrik, dan alur kerja edisi menuju terbit.
+              Tinjau seluruh struktur halaman dan spread cetak secara visual, lalu klik halaman untuk menyunting di Studio Tata Letak.
             </p>
           </div>
           {editions.length > 0 && (
@@ -196,68 +202,113 @@ export const CollectionsAndPlanningView: React.FC<CollectionsAndPlanningViewProp
         </div>
 
         {activeEdition && (
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-5 border-b border-slate-200">
-              <div>
-                <p className="text-xs text-slate-500">Target Halaman</p>
-                <p className="font-mono tabular-nums text-xl font-semibold text-slate-900 mt-1">
-                  {activeEdition.pageCount} halaman
-                </p>
+          <>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-5 border-b border-slate-200">
+                <div>
+                  <p className="text-xs text-slate-500">Target Halaman</p>
+                  <p className="font-mono tabular-nums text-xl font-semibold text-slate-900 mt-1">
+                    {activeEdition.pageCount} halaman
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Spesifikasi Kertas</p>
+                  <p className="text-sm font-semibold text-slate-900 mt-1">
+                    {activeEdition.paperSize || "A4"} · {activeEdition.orientation || "portrait"} · Bleed {activeEdition.bleedMm ?? 3}mm
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Total Rubrik</p>
+                  <p className="font-mono tabular-nums text-xl font-semibold text-slate-900 mt-1">
+                    {editionSections.length} rubrik
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Tahap Produksi</p>
+                  <p className="text-sm font-semibold text-slate-900 mt-1">
+                    {WORKFLOW_STATUS_LABELS[activeEdition.status]}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-slate-500">Ukuran & Orientasi</p>
-                <p className="text-sm font-semibold text-slate-900 mt-1">
-                  {activeEdition.paperSize || "A4"} · {activeEdition.orientation || "portrait"}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Total Rubrik</p>
-                <p className="font-mono tabular-nums text-xl font-semibold text-slate-900 mt-1">
-                  {editionSections.length} rubrik
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Status Redaksi</p>
-                <p className="text-sm font-semibold text-slate-900 mt-1">
-                  {WORKFLOW_STATUS_LABELS[activeEdition.status]}
-                </p>
-              </div>
-            </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2.5 pr-4 font-medium">Urutan</th>
-                    <th className="py-2.5 pr-4 font-medium">Judul Rubrik</th>
-                    <th className="py-2.5 pr-4 font-medium">Rentang Halaman</th>
-                    <th className="py-2.5 pr-4 font-medium">Jumlah Halaman</th>
-                    <th className="py-2.5 font-medium">Deskripsi Rencana Isi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {editionSections.map((sec, idx) => (
-                    <tr key={sec.id} className="hover:bg-slate-50">
-                      <td className="py-3 pr-4 font-mono tabular-nums text-slate-500">
-                        {String(idx + 1).padStart(2, "0")}
-                      </td>
-                      <td className="py-3 pr-4 font-semibold text-slate-900">{sec.title}</td>
-                      <td className="py-3 pr-4 font-mono tabular-nums text-slate-700">
-                        Hal {sec.startPage || idx + 1}
-                        {(sec.pageSpan || 1) > 1
-                          ? `–${(sec.startPage || idx + 1) + (sec.pageSpan || 1) - 1}`
-                          : ""}
-                      </td>
-                      <td className="py-3 pr-4 font-mono tabular-nums text-slate-700">
-                        {sec.pageSpan || 1} hal
-                      </td>
-                      <td className="py-3 text-slate-600">{sec.description}</td>
+              {editionPages.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Peta Visual Halaman ({editionPages.length} lembar)
+                    </h2>
+                    <span className="text-[11px] text-slate-500">
+                      Klik kartu halaman untuk langsung membuka di Studio Tata Letak
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                    {editionPages.map((pg) => {
+                      const imgCount = pg.blocks.filter((b) => b.type === "image" && b.imageUrl).length;
+                      const txtCount = pg.blocks.filter((b) => b.type === "text" || b.type === "heading").length;
+                      return (
+                        <button
+                          key={pg.id}
+                          type="button"
+                          onClick={() => onOpenEditor(activeEdition.id, pg.id)}
+                          className="text-left border border-slate-200 rounded-lg p-3 hover:border-slate-900 hover:bg-slate-50 transition-colors flex flex-col justify-between min-h-[118px]"
+                          style={{ backgroundColor: pg.backgroundColor || "#FFFFFF" }}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono tabular-nums text-xs font-bold text-slate-900">
+                              {String(pg.pageNumber).padStart(2, "0")}
+                            </span>
+                            <span className="text-[10px] text-slate-500 truncate">
+                              {pg.layoutType}
+                            </span>
+                          </div>
+                          <p className="text-xs font-semibold text-slate-900 line-clamp-2 my-2">
+                            {pg.rubrikTitle || `Halaman ${pg.pageNumber}`}
+                          </p>
+                          <p className="text-[10px] text-slate-500 tabular-nums">
+                            {txtCount} teks · {imgCount} foto
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="overflow-x-auto pt-2">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2.5 pr-4 font-medium">Urutan</th>
+                      <th className="py-2.5 pr-4 font-medium">Judul Rubrik</th>
+                      <th className="py-2.5 pr-4 font-medium">Rentang Halaman</th>
+                      <th className="py-2.5 pr-4 font-medium">Jumlah Halaman</th>
+                      <th className="py-2.5 font-medium">Deskripsi Rencana Isi</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {editionSections.map((sec, idx) => (
+                      <tr key={sec.id} className="hover:bg-slate-50">
+                        <td className="py-3 pr-4 font-mono tabular-nums text-slate-500">
+                          {String(idx + 1).padStart(2, "0")}
+                        </td>
+                        <td className="py-3 pr-4 font-semibold text-slate-900">{sec.title}</td>
+                        <td className="py-3 pr-4 font-mono tabular-nums text-slate-700">
+                          Hal {sec.startPage || idx + 1}
+                          {(sec.pageSpan || 1) > 1
+                            ? `–${(sec.startPage || idx + 1) + (sec.pageSpan || 1) - 1}`
+                            : ""}
+                        </td>
+                        <td className="py-3 pr-4 font-mono tabular-nums text-slate-700">
+                          {sec.pageSpan || 1} hal
+                        </td>
+                        <td className="py-3 text-slate-600">{sec.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          </>
         )}
       </div>
     );

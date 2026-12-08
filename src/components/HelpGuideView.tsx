@@ -4,47 +4,47 @@ export const HelpGuideView: React.FC = () => {
   return (
     <div className="max-w-4xl space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-        <p className="text-xs font-medium text-slate-500">Dokumentasi Sistem</p>
+        <p className="text-xs font-medium text-slate-500">Dokumentasi Studio Produksi</p>
         <h1 className="font-editorial text-2xl font-semibold text-slate-900">
-          Panduan Penggunaan & Arsitektur MAGAZINE EDU SCHOOL
+          Panduan Produksi Majalah — MAGAZINE EDU SCHOOL
         </h1>
         <p className="text-sm text-slate-600 leading-relaxed">
-          Aplikasi ini dirancang untuk guru, tim redaksi OSIS, dan tenaga kependidikan agar dapat merencanakan, menulis, mendesain, memeriksa kualitas, dan menerbitkan majalah sekolah secara digital maupun cetak tanpa memerlukan keahlian desain grafis tingkat lanjut.
+          Studio Produksi Majalah Sekolah Pribadi ini membantu Anda merencanakan flatplan, mengkurasi naskah dan karya, menata letak halaman layaknya desktop publishing, menjalankan preflight pra-cetak, serta mengekspor PDF siap cetak maupun salinan digital tanpa meninggalkan peramban.
         </p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">
-          01. Alur Kerja Langkah demi Langkah
+          01. Alur Kerja Produksi Studio (Dari Naskah hingga Siap Cetak)
         </h2>
         <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-700 leading-relaxed">
           <li>
-            <strong>Masuk & Atur Profil Sekolah:</strong> Masuk dengan akun Google lalu lengkapi identitas sekolah di menu <em>Pengaturan Sekolah</em> (nama sekolah, NPSN, alamat, kepala sekolah, bahasa utama/daerah, dan tautan website untuk QR Code).
+            <strong>Atur Identitas Sekolah &amp; Preferensi Cetak:</strong> Masuk dengan akun Google lalu lengkapi data sekolah pada menu <em>Profil Sekolah &amp; Identitas</em> serta ukuran kertas bawaan, bahasa, dan preferensi kerja di <em>Profil Produser &amp; Preferensi</em>.
           </li>
           <li>
-            <strong>Buat Edisi Melalui Wizard 4 Tahap:</strong> Buka menu <em>Buat Majalah Baru</em>, isi identitas edisi, tentukan jumlah halaman (8, 12, 16, 20, 24, 32, 40, 48, atau custom), pilih ukuran kertas & bleed, pilih tema, lalu klik <em>Susun Rubrik Otomatis dengan AI</em>.
+            <strong>Inisiasi Proyek Majalah (4 Tahap):</strong> Buka <em>Proyek Majalah Baru</em>, isi masthead edisi, tentukan jumlah halaman (8, 12, 16, 20, 24, 32, 40, 48, atau custom), pilih ukuran kertas &amp; area bleed, tentukan tema desain, lalu susun distribusi rubrik otomatis dengan AI.
           </li>
           <li>
-            <strong>Tulis & Kurasi Konten:</strong> Gunakan menu <em>Artikel dan Berita</em> dengan Penulis AI Berbasis Fakta, serta menu <em>Karya Peserta Didik</em> dan <em>Karya Guru</em>. Setiap bagian yang membutuhkan data asli otomatis ditandai <code>[PERLU VERIFIKASI EDITOR]</code>.
+            <strong>Siapkan Naskah, Foto &amp; Kurasi Karya:</strong> Kelola artikel di <em>Meja Naskah &amp; AI</em>, atur crop/kecerahan dokumentasi di <em>Pustaka Foto &amp; Crop</em>, serta kurasi <em>Kurasi Karya Siswa</em> dan <em>Kurasi Karya Guru</em> (termasuk unggah berkas karya dan tautan produk yang dapat diakses).
           </li>
           <li>
-            <strong>Kelola Foto & Crop/Enhance:</strong> Unggah dokumentasi kegiatan asli sekolah di menu <em>Galeri Foto</em>, lengkapi caption dan kredit fotografer, serta lakukan crop atau penyesuaian pencahayaan.
+            <strong>Susun Peta Halaman (Flatplan Produksi):</strong> Pantau komposisi seluruh halaman edisi secara visual pada menu <em>Peta Halaman (Flatplan)</em>. Klik kartu halaman mana saja untuk membuka kanvas halaman tersebut di Studio Tata Letak.
           </li>
           <li>
-            <strong>Tata Letak di Editor Majalah:</strong> Klik dan geser elemen pada kanvas, ganti layout (1/2/3 kolom, grid foto, wawancara, karya anak), jalankan <em>Periksa Kualitas</em>, lalu ubah status persetujuan hingga <em>Terbit</em>.
+            <strong>Tata Letak di Studio Desktop Publishing:</strong> Gunakan garis bantu <em>Grid 12-Kolom</em>, <em>Snap</em>, tarik-geser &amp; ubah ukuran blok di kanvas, atur urutan lapisan (maju/mundur), duplikat blok, Undo/Redo, serta tarik naskah atau karya tersimpan langsung ke halaman aktif melalui tab <em>Tambah &amp; Tarik</em>.
           </li>
           <li>
-            <strong>Ekspor & Bagikan:</strong> Unduh <em>PDF Kualitas Cetak</em>, <em>PDF Versi Digital</em>, gambar halaman PNG, atau bagikan tautan pembaca melalui <em>Perpustakaan Digital</em>.
+            <strong>Preflight &amp; Pratinjau Cetak (Spread Buku):</strong> Jalankan <em>Preflight Cetak</em> untuk mendeteksi halaman kosong atau naskah belum terverifikasi, periksa tampilan dua halaman berdampingan beserta margin &amp; bleed di <em>Pratinjau Cetak &amp; Flipbook</em>, lalu ekspor <em>PDF Siap Cetak</em>, <em>PDF Ringan</em>, atau cetak langsung.
           </li>
         </ol>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">
-          02. Arsitektur Aplikasi & Struktur 14 Tabel Database
+          02. Arsitektur Data &amp; Kompatibilitas Penyimpanan
         </h2>
         <p className="text-sm text-slate-600 leading-relaxed">
-          Frontend dibangun menggunakan React 19, TypeScript, dan Tailwind CSS v4. Backend menggunakan Express (server.ts) yang menjembatani Gemini API (<code>gemini-4-hydrogen</code>) secara aman di sisi server, sedangkan penyimpanan permanen dan autentikasi multi-pengguna dikelola oleh Firebase Firestore dan Firebase Authentication dengan aturan keamanan berbasis peran (RBAC).
+          Seluruh proyek majalah, peta halaman, naskah, kurasi karya siswa/guru, gaya master, dan catatan produksi disimpan secara aman di Firebase Firestore serta tetap kompatibel penuh dengan struktur 14 koleksi awal sehingga seluruh pekerjaan lama Anda tetap terjaga utuh.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs font-mono">
           {[
@@ -75,7 +75,7 @@ export const HelpGuideView: React.FC = () => {
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
         <h2 className="text-lg font-semibold text-slate-900">
-          03. Panduan Instalasi Lokal & Edisi Demo 16 Halaman
+          03. Panduan Instalasi Lokal &amp; Edisi Demo 16 Halaman
         </h2>
         <div className="bg-slate-900 text-slate-100 rounded-lg p-4 text-xs font-mono space-y-1.5 overflow-x-auto">
           <p># 1. Instal seluruh dependensi</p>
@@ -84,11 +84,11 @@ export const HelpGuideView: React.FC = () => {
           <p>cp .env.example .env</p>
           <p className="pt-2"># 3. Jalankan server pengembangan (port 3000)</p>
           <p>npm run dev</p>
-          <p className="pt-2"># 4. Build produksi & jalankan</p>
-          <p>npm run build && npm start</p>
+          <p className="pt-2"># 4. Build produksi &amp; jalankan</p>
+          <p>npm run build &amp;&amp; npm start</p>
         </div>
         <p className="text-xs text-slate-600 pt-2">
-          Edisi demonstrasi 16 halaman bertema <strong>&quot;Sekolahku, Kreativitas dan Prestasi&quot;</strong> (Majalah <em>Cakrawala Muda</em>, SMP Nusantara Cendekia) tersedia langsung di Perpustakaan Digital maupun untuk dimuat ke ruang kerja Anda dari Dashboard.
+          Edisi demonstrasi 16 halaman bertema <strong>&quot;Sekolahku, Kreativitas dan Prestasi&quot;</strong> (Majalah <em>Cakrawala Muda</em>, SMP Nusantara Cendekia) tersedia di <em>Pratinjau Cetak &amp; Flipbook</em> dan dapat dimuat langsung ke ruang kerja studio Anda dari <em>Beranda Studio</em>.
         </p>
       </div>
     </div>

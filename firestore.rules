@@ -260,7 +260,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'schoolId', 'ownerId', 'contributorType', 'contributorName', 'title', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'schoolId', 'ownerId', 'contributorType', 'contributorName',
-          'classOrSubject', 'category', 'title', 'content', 'mediaUrl',
+          'classOrSubject', 'category', 'title', 'content', 'mediaUrl', 'productUrl',
           'editionId', 'status', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -274,6 +274,7 @@ service cloud.firestore {
         && (!('category' in data) || (data.category is string && data.category.size() <= 80))
         && (!('content' in data) || (data.content is string && data.content.size() <= 20000))
         && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 180000))
+        && (!('productUrl' in data) || (data.productUrl is string && data.productUrl.size() <= 2000))
         && (!('editionId' in data) || (data.editionId is string && data.editionId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

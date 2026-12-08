@@ -65,24 +65,25 @@ import {
   Section,
   TemplatePreset,
   UserProfile,
+  WORKFLOW_STATUS_LABELS,
 } from "./types/magazine";
 
 const TAB_TITLES: Record<NavTab, string> = {
-  dashboard: "Dashboard",
-  wizard: "Buat Majalah Baru",
-  collections: "Koleksi Majalah",
-  planning: "Perencanaan Edisi",
-  rubrics: "Rubrik dan Kategori",
-  articles: "Artikel dan Berita",
-  gallery: "Galeri Foto",
-  "student-works": "Karya Peserta Didik",
-  "teacher-works": "Karya Guru",
-  templates: "Template Desain",
-  editor: "Editor Majalah",
-  library: "Perpustakaan Digital",
-  "school-settings": "Pengaturan Sekolah",
-  "user-settings": "Pengaturan Pengguna",
-  help: "Bantuan dan Panduan",
+  dashboard: "Beranda Studio",
+  wizard: "Proyek Majalah Baru",
+  collections: "Daftar Proyek Edisi",
+  planning: "Peta Halaman (Flatplan)",
+  rubrics: "Master Rubrik",
+  articles: "Meja Naskah & AI",
+  gallery: "Pustaka Foto & Crop",
+  "student-works": "Kurasi Karya Siswa",
+  "teacher-works": "Kurasi Karya Guru",
+  templates: "Gaya & Palet Master",
+  editor: "Studio Tata Letak",
+  library: "Pratinjau Cetak & Flipbook",
+  "school-settings": "Profil Sekolah & Identitas",
+  "user-settings": "Profil Produser & Preferensi",
+  help: "Panduan Produksi",
 };
 
 export default function App() {
@@ -94,8 +95,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeEditionId, setActiveEditionId] = useState<string | null>(null);
+  const [editorTargetPageId, setEditorTargetPageId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [seedingDemo, setSeedingDemo] = useState(false);
+
+  const openEditor = (edId: string, pageId?: string) => {
+    setActiveEditionId(edId);
+    setEditorTargetPageId(pageId || null);
+    setActiveTab("editor");
+  };
 
   // Domain State (seeded initially with read-only demo bundle until user signs in)
   const previewDemo = useMemo(() => buildDemoEditionBundle("preview"), []);
@@ -249,7 +257,8 @@ export default function App() {
       setTeamMembers(ws.teamMembers);
       setActivityLogs(ws.activityLogs);
       setActiveEditionId(edId);
-      showToast('Edisi demo 16 halaman "Sekolahku, Kreativitas dan Prestasi" siap disunting.');
+      setEditorTargetPageId(null);
+      showToast('Edisi demo 16 halaman "Sekolahku, Kreativitas dan Prestasi" siap ditata di studio.');
     } finally {
       setSeedingDemo(false);
     }
@@ -342,8 +351,7 @@ export default function App() {
     }
     const nextPage = { ...target, blocks: updatedBlocks };
     await handleSavePage(nextPage, false);
-    setActiveEditionId(target.editionId);
-    setActiveTab("editor");
+    openEditor(target.editionId, target.id);
   };
 
   return (
@@ -352,7 +360,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         user={userProfile}
-        schoolName={activeSchool?.name || "Smart School Magazine Creator"}
+        schoolName={activeSchool?.name || "Personal Magazine Production Studio"}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -393,8 +401,7 @@ export default function App() {
             ) : isAuthenticated ? (
               <div className="flex items-center gap-3">
                 <span className="hidden sm:inline text-xs text-slate-600 whitespace-nowrap">
-                  {userProfile?.displayName} ·{" "}
-                  {userProfile ? ROLE_LABELS[userProfile.role] : "Redaksi"}
+                  {userProfile?.displayName} · Produser Studio
                 </span>
                 <button
                   type="button"
@@ -429,10 +436,7 @@ export default function App() {
               media={media}
               isAuthenticated={isAuthenticated}
               onNavigate={setActiveTab}
-              onOpenEditor={(edId) => {
-                setActiveEditionId(edId);
-                setActiveTab("editor");
-              }}
+              onOpenEditor={(edId) => openEditor(edId)}
               onOpenReader={(edId) => {
                 setActiveEditionId(edId);
                 setActiveTab("library");
@@ -458,16 +462,15 @@ export default function App() {
                     ...s,
                     suggestedLayout: s.suggestedLayout as PageLayoutType,
                   })),
-                  actorName: userProfile?.displayName || "Editor",
+                  actorName: userProfile?.displayName || "Produser Studio",
                 });
                 const ws = await loadUserWorkspace(firebaseUser.uid);
                 setEditions(ws.editions);
                 setSections(ws.sections);
                 setPages(ws.pages);
                 setSchools(ws.schools);
-                setActiveEditionId(res.editionId);
-                setActiveTab("editor");
-                showToast("Edisi majalah baru berhasil dibuat dan siap disunting.");
+                openEditor(res.editionId);
+                showToast("Proyek majalah baru berhasil dibuat dan siap ditata di studio.");
               }}
             />
           )}
@@ -479,13 +482,14 @@ export default function App() {
               mode={activeTab}
               editions={editions}
               sections={sections}
+              pages={pages}
               activeEditionId={activeEditionId}
               isAuthenticated={isAuthenticated}
-              onSelectEdition={setActiveEditionId}
-              onOpenEditor={(edId) => {
+              onSelectEdition={(edId) => {
                 setActiveEditionId(edId);
-                setActiveTab("editor");
+                setEditorTargetPageId(null);
               }}
+              onOpenEditor={openEditor}
               onOpenReader={(edId) => {
                 setActiveEditionId(edId);
                 setActiveTab("library");
@@ -674,13 +678,18 @@ export default function App() {
             <MagazineEditorView
               editions={editions}
               activeEditionId={activeEditionId}
-              onSelectEdition={setActiveEditionId}
+              initialPageId={editorTargetPageId}
+              onSelectEdition={(edId) => {
+                setActiveEditionId(edId);
+                setEditorTargetPageId(null);
+              }}
               pages={pages}
               sections={sections}
               media={media}
+              articles={articles}
+              contributions={contributions}
               onSavePage={handleSavePage}
               onDeletePage={handleDeletePage}
-              onShareLink={handleShareLink}
               onTransitionStatus={async (ed, toStatus: EditionStatus, notes) => {
                 if (!isAuthenticated) {
                   await handleSignIn();
@@ -693,8 +702,8 @@ export default function App() {
                   pages: edPages,
                   sections: edSections,
                   toStatus,
-                  reviewerName: userProfile?.displayName || "Editor",
-                  reviewerRole: userProfile ? ROLE_LABELS[userProfile.role] : "Editor",
+                  reviewerName: userProfile?.displayName || "Produser Studio",
+                  reviewerRole: userProfile ? ROLE_LABELS[userProfile.role] : "Produser Studio",
                   notes,
                 });
                 setEditions((prev) =>
@@ -702,7 +711,9 @@ export default function App() {
                     item.id === ed.id ? { ...item, status: toStatus } : item
                   )
                 );
-                showToast(`Status edisi diperbarui menjadi ${toStatus}.`);
+                showToast(
+                  `Tahap produksi diperbarui menjadi ${WORKFLOW_STATUS_LABELS[toStatus] || toStatus}.`
+                );
               }}
             />
           )}
@@ -712,7 +723,9 @@ export default function App() {
               editions={editions}
               pages={pages}
               selectedEditionId={activeEditionId}
+              isAuthenticated={isAuthenticated}
               onSelectEdition={setActiveEditionId}
+              onOpenEditor={openEditor}
               onCopyShareLink={handleShareLink}
             />
           )}
